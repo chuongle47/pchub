@@ -105,8 +105,11 @@ function AdminLoginForm() {
           </div>
 
           {/* Headline & Intro */}
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-2xl font-bold text-white tracking-tight leading-tight">
+          <div className="flex flex-col gap-2">
+            <h1
+              style={{ fontSize: '25px', fontWeight: 700, lineHeight: 1.28 }}
+              className="text-white tracking-tight"
+            >
               Trung Tâm Điều Hành<br />&amp; Quản Trị Hệ Thống
             </h1>
             <p className="text-xs text-[#94A3B8] leading-relaxed">
@@ -115,34 +118,49 @@ function AdminLoginForm() {
           </div>
 
           {/* 3 Feature Highlights */}
-          <div className="flex flex-col gap-2.5">
-            <div className="rounded-xl bg-[#1E293B] border border-slate-700/50 p-3 flex items-center gap-3 transition-colors">
+          <div className="flex flex-col gap-3">
+            <div className="rounded-lg bg-[#1E293B] border border-slate-700/50 p-3.5 flex items-center gap-3.5 transition-colors">
               <div className="w-9 h-9 rounded-lg bg-[#1D4ED8]/25 text-blue-400 flex items-center justify-center shrink-0">
                 <Zap className="w-4 h-4 text-blue-400" />
               </div>
-              <div className="flex flex-col min-w-0">
-                <h2 className="text-[12.5px] font-semibold text-white whitespace-nowrap">Quản lý kho &amp; Đơn hàng tự động</h2>
-                <p className="text-[11px] text-[#94A3B8] whitespace-nowrap">Đồng bộ tức thì với website cửa hàng</p>
+              <div className="flex flex-col min-w-0 gap-0.5">
+                <div
+                  style={{ fontSize: '13px', fontWeight: 600, lineHeight: 1.35 }}
+                  className="text-white"
+                >
+                  Quản lý kho &amp; Đơn hàng tự động
+                </div>
+                <p className="text-[11.5px] text-[#94A3B8]">Đồng bộ tức thì với website cửa hàng</p>
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#1E293B] border border-slate-700/50 p-3 flex items-center gap-3 transition-colors">
+            <div className="rounded-lg bg-[#1E293B] border border-slate-700/50 p-3.5 flex items-center gap-3.5 transition-colors">
               <div className="w-9 h-9 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4 text-purple-300" />
               </div>
-              <div className="flex flex-col min-w-0">
-                <h2 className="text-[12.5px] font-semibold text-white whitespace-nowrap">AI Advisor tư vấn cấu hình PC</h2>
-                <p className="text-[11px] text-[#94A3B8] whitespace-nowrap">Tích hợp Gemini 2.5 Pro chốt đơn</p>
+              <div className="flex flex-col min-w-0 gap-0.5">
+                <div
+                  style={{ fontSize: '13px', fontWeight: 600, lineHeight: 1.35 }}
+                  className="text-white"
+                >
+                  AI Advisor tư vấn cấu hình PC
+                </div>
+                <p className="text-[11.5px] text-[#94A3B8]">Tích hợp Gemini 2.5 Pro chốt đơn</p>
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#1E293B] border border-slate-700/50 p-3 flex items-center gap-3 transition-colors">
+            <div className="rounded-lg bg-[#1E293B] border border-slate-700/50 p-3.5 flex items-center gap-3.5 transition-colors">
               <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
               </div>
-              <div className="flex flex-col min-w-0">
-                <h2 className="text-[12.5px] font-semibold text-white whitespace-nowrap">Bảo mật đa tầng &amp; Phân quyền</h2>
-                <p className="text-[11px] text-[#94A3B8] whitespace-nowrap">Audit Log giám sát mọi thao tác nội bộ</p>
+              <div className="flex flex-col min-w-0 gap-0.5">
+                <div
+                  style={{ fontSize: '13px', fontWeight: 600, lineHeight: 1.35 }}
+                  className="text-white"
+                >
+                  Bảo mật đa tầng &amp; Phân quyền
+                </div>
+                <p className="text-[11.5px] text-[#94A3B8]">Audit Log giám sát mọi thao tác nội bộ</p>
               </div>
             </div>
           </div>
@@ -165,7 +183,10 @@ function AdminLoginForm() {
       >
         <div className="flex flex-col gap-5">
           <header className="flex flex-col gap-1">
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h2
+              style={{ fontSize: '22px', fontWeight: 700, lineHeight: 1.3 }}
+              className="text-slate-900 tracking-tight"
+            >
               Đăng nhập Quản trị viên
             </h2>
             <p className="text-xs text-slate-500">
