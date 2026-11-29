@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useCartStore } from '@/lib/store';
+import ProductCard from '@/components/shop/ProductCard';
 
 interface PromoItem {
   id: string;
@@ -669,11 +670,14 @@ export function PromotionHubView({
         {/* ========================================================================= */}
         {/* 5. SECTION: "SẢN PHẨM KHUYẾN MÃI NỔI BẬT" (Flash Sales & Products)       */}
         {/* ========================================================================= */}
-        <section className="space-y-4 pt-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-6 rounded-full bg-blue-600" />
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+        <section style={{ paddingTop: '8px' }}>
+          <div style={{ marginBottom: '18px' }} className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-2.5 h-6 rounded-full bg-blue-600 shrink-0" />
+              <h2
+                style={{ fontSize: '20px', fontWeight: 700, lineHeight: 1.3 }}
+                className="text-slate-900"
+              >
                 Sản Phẩm Đang Giảm Giá Sâu
               </h2>
             </div>
@@ -686,73 +690,28 @@ export function PromotionHubView({
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div style={{ gap: '16px' }} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
             {initialSaleProducts.map((p) => {
               const original = Number(p.price || 0);
               const sale = Number(p.sale_price || 0);
-              const discountPercent = original > sale && sale > 0 ? Math.round(((original - sale) / original) * 100) : 0;
-              const imageUrl = p.images?.[0] || 'https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=400&q=80';
+              const discountPercent =
+                original > sale && sale > 0
+                  ? Math.round(((original - sale) / original) * 100)
+                  : 0;
 
               return (
-                <div
+                <ProductCard
                   key={p.id}
-                  className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between group relative"
-                >
-                  {discountPercent > 0 && (
-                    <span className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-black shadow-xs">
-                      -{discountPercent}%
-                    </span>
-                  )}
-
-                  <Link href={`/product/${p.slug}`} className="block relative aspect-square w-full rounded-xl overflow-hidden bg-slate-50 mb-3">
-                    <img
-                      src={imageUrl}
-                      alt={p.name}
-                      className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </Link>
-
-                  <div className="space-y-2">
-                    <div className="text-[10px] text-slate-400 font-medium truncate">
-                      {p.category?.name || 'Linh kiện'}
-                    </div>
-                    <Link
-                      href={`/product/${p.slug}`}
-                      className="text-xs font-bold text-slate-900 hover:text-blue-600 line-clamp-2 leading-snug transition-colors"
-                      title={p.name}
-                    >
-                      {p.name}
-                    </Link>
-
-                    <div className="pt-1">
-                      <div className="text-sm font-black text-rose-600">
-                        {sale.toLocaleString('vi-VN')} ₫
-                      </div>
-                      {original > sale && (
-                        <div className="text-[11px] text-slate-400 line-through">
-                          {original.toLocaleString('vi-VN')} ₫
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        addItemToCart({
-                          id: p.id,
-                          name: p.name,
-                          price: sale > 0 ? sale : original,
-                          image: imageUrl,
-                          quantity: 1,
-                        });
-                        alert(`Đã thêm "${p.name}" vào giỏ hàng!`);
-                      }}
-                      className="w-full py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                      <span>Thêm vào giỏ</span>
-                    </button>
-                  </div>
-                </div>
+                  id={p.id}
+                  name={p.name}
+                  slug={p.slug}
+                  images={p.images}
+                  price={sale > 0 ? sale : original}
+                  originalPrice={original > sale ? original : undefined}
+                  category={p.category?.name}
+                  discount={discountPercent}
+                  stock={p.stock}
+                />
               );
             })}
           </div>
