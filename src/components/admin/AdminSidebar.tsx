@@ -123,15 +123,15 @@ export function AdminSidebar({
       {/* Brand Header with standard left padding */}
       <div className="h-16 flex items-center justify-between px-4 sm:px-5 border-b border-slate-800/80">
         <Link href="/admin" className="flex items-center gap-2.5 overflow-hidden group">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-sm shadow-blue-500/20 group-hover:bg-blue-500 transition-colors">
+          <div className="w-9 h-9 rounded bg-[#1D4ED8] flex items-center justify-center text-white font-bold text-base shrink-0 shadow-sm shadow-blue-500/20 group-hover:bg-blue-600 transition-colors">
             PC
           </div>
           {!collapsed && (
             <div className="flex flex-col min-w-0">
-              <span className="font-extrabold text-white text-base tracking-tight leading-none">
+              <span className="font-bold text-white text-base tracking-tight leading-tight">
                 PCHub Admin
               </span>
-              <span className="text-[10px] text-slate-400 font-medium tracking-wider mt-0.5 uppercase">
+              <span className="text-[11px] text-slate-400 font-semibold tracking-wider uppercase">
                 Management Pro
               </span>
             </div>
@@ -232,36 +232,42 @@ export function AdminSidebar({
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center h-11 px-3.5 rounded-xl text-sm font-medium transition-all group ${
+              className={`flex items-center justify-between h-11 px-3.5 rounded-lg text-sm font-medium transition-all group ${
                 isItemActive
-                  ? 'bg-slate-800/90 text-white font-semibold shadow-2xs border-l-2 border-blue-500'
+                  ? 'bg-[#1D4ED8] text-white font-semibold shadow-xs'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
               }`}
               title={collapsed ? item.name : undefined}
             >
-              <Icon
-                className={`w-5 h-5 shrink-0 transition-colors ${
-                  isItemActive ? 'text-blue-400' : 'text-slate-400 group-hover:text-slate-200'
-                }`}
-              />
-              {!collapsed && <span className="ml-3 truncate">{item.name}</span>}
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon
+                  className={`w-5 h-5 shrink-0 transition-colors ${
+                    isItemActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'
+                  }`}
+                />
+                {!collapsed && <span className="truncate">{item.name}</span>}
+              </div>
+
+              {!collapsed && item.name === 'Đơn hàng' && (
+                <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[#FEF3C7] text-[#78350F] tabular-nums">
+                  5
+                </span>
+              )}
             </Link>
           );
         })}
       </div>
 
-      {/* User Profile at Bottom */}
+      {/* User Profile at Bottom matching Stitch */}
       <div className="p-4 border-t border-slate-800/80 bg-[#0f172a]">
         <div className="flex items-center gap-3">
-          <img
-            src={avatarUrl}
-            alt={displayName}
-            className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-slate-700/80"
-          />
+          <div className="w-9 h-9 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center font-bold text-sm shrink-0">
+            Q
+          </div>
           {!collapsed && (
             <div className="flex flex-col min-w-0">
-              <span className="text-sm font-semibold text-white truncate">{displayName}</span>
-              <span className="text-xs text-slate-400 truncate">{displayRole}</span>
+              <span className="text-sm font-semibold text-white truncate">Quản Trị Viên</span>
+              <span className="text-xs text-slate-400 truncate">admin@pchub.vn</span>
             </div>
           )}
         </div>

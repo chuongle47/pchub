@@ -79,57 +79,55 @@ export function AdminHeader({
           <input
             type="text"
             onClick={onOpenSearch}
-            placeholder="Tìm kiếm..."
+            placeholder="Tìm kiếm đơn hàng, sản phẩm, khách hàng..."
             readOnly
             style={{ paddingLeft: '44px', paddingRight: '72px' }}
-            className="admin-search-input w-full h-10 bg-slate-50 hover:bg-slate-100/90 border border-slate-200/90 rounded-xl text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 cursor-pointer transition-all"
+            className="admin-search-input w-full h-10 bg-[#F3F4F9] hover:bg-slate-100/90 border border-slate-300 rounded-lg text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20 cursor-pointer transition-all"
             aria-label="Tìm kiếm trong hệ thống (nhấn Ctrl+K)"
           />
-          <kbd className="admin-search-kbd hidden sm:inline-flex items-center absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-md text-[10px] font-semibold text-slate-400 bg-white border border-slate-200 pointer-events-none shadow-2xs">
+          <kbd className="admin-search-kbd hidden sm:inline-flex items-center absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded text-[11px] font-mono font-semibold text-slate-500 bg-white border border-slate-300 pointer-events-none shadow-2xs">
             Ctrl K
           </kbd>
         </div>
       </div>
 
       {/* Right: Actions, Notifications & User profile */}
-      <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+      <div className="flex items-center gap-3 shrink-0">
         {/* Link to live storefront */}
         <Link
           href="/"
           target="_blank"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-blue-600 hover:bg-slate-50 border border-slate-200/90 transition-colors"
+          className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F3F4F9] bg-white border border-slate-300 transition-colors shadow-2xs"
           title="Xem trang bán lẻ"
         >
+          <ExternalLink className="w-4 h-4 text-[#1D4ED8]" />
           <span>Xem Website</span>
-          <ExternalLink className="w-3.5 h-3.5" />
         </Link>
 
         {/* Notification Bell */}
         <button
           type="button"
           onClick={onOpenSearch}
-          className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors relative cursor-pointer"
+          className="relative inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white border border-slate-300 text-slate-600 hover:bg-[#F3F4F9] transition-colors cursor-pointer shadow-2xs"
           title="Thông báo hệ thống"
           aria-label="Thông báo hệ thống"
         >
-          <Bell className="w-5 h-5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white" />
-          )}
+          <Bell className="w-5 h-5 text-slate-600" />
+          <span className="w-2 h-2 rounded-full bg-rose-600 absolute top-2.5 right-2.5" />
         </button>
 
-        {/* User Account Dropdown */}
+        {/* User Account Dropdown with initial Q */}
         <div className="relative">
           <button
             type="button"
             onClick={() => setProfileOpen(!profileOpen)}
-            className="p-1.5 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer flex items-center gap-2"
-            title={displayName}
+            className="p-0.5 rounded-full hover:ring-2 hover:ring-slate-300 transition-all cursor-pointer flex items-center"
+            title="Quản Trị Viên (admin@pchub.vn)"
             aria-label="Tài khoản quản trị"
             aria-expanded={profileOpen}
           >
-            <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
-              {displayName.charAt(0).toUpperCase()}
+            <div className="w-10 h-10 rounded-full bg-[#0F172A] text-white flex items-center justify-center font-bold text-sm shadow-xs">
+              Q
             </div>
           </button>
 

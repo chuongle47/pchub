@@ -217,18 +217,16 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* KPI 4: AI Chat sessions (Clear, responsive, no clipped text) */}
+        {/* KPI 4: Phiên AI Chat matching Stitch */}
         <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between h-full">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs">
-                🤖
-              </span>
-              <span className="text-xs font-semibold text-slate-500">
-                AI Chat sessions
+              <Bot className="w-4 h-4 text-[#5700C0]" />
+              <span className="text-xs font-semibold text-slate-600">
+                Phiên AI Chat
               </span>
             </div>
-            <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 shrink-0">
+            <span className="text-[11px] font-semibold text-[#4C1D95] bg-[#EDE9FE] px-2 py-0.5 rounded-full shrink-0">
               Gemini 2.5
             </span>
           </div>
@@ -241,8 +239,8 @@ export default async function AdminDashboardPage() {
           </div>
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">Đơn từ AI:</span>
-            <span className="text-indigo-600 font-bold">
+            <span className="text-slate-500">Đơn từ AI</span>
+            <span className="text-[#5700C0] font-semibold">
               {SAMPLE_AI_STATS.converted_orders} đơn ({SAMPLE_AI_STATS.conversion_rate})
             </span>
           </div>
@@ -327,15 +325,15 @@ export default async function AdminDashboardPage() {
               </h2>
               <Link
                 href="/admin/orders"
-                className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                className="text-xs font-semibold text-[#1D4ED8] hover:underline"
               >
                 Xem tất cả ({recentOrders.length})
               </Link>
             </div>
 
-            {/* Table Header */}
-            <div className="grid grid-cols-12 text-[11px] font-semibold text-slate-400 pb-2 border-b border-slate-100">
-              <div className="col-span-5">MÃ / KHÁCH HÀNG</div>
+            {/* Table Header matching Stitch */}
+            <div className="grid grid-cols-12 py-2 px-2.5 bg-[#F3F4F9] border-y border-[#CBD5E1] text-[11px] font-semibold text-[#434655] uppercase rounded-sm mb-1">
+              <div className="col-span-5">MÃ / KHÁCH</div>
               <div className="col-span-3 text-right">TỔNG</div>
               <div className="col-span-4 text-right">TRẠNG THÁI</div>
             </div>
@@ -348,30 +346,30 @@ export default async function AdminDashboardPage() {
                 const isCompleted = ord.status === 'completed' || ord.status === 'paid';
 
                 const badgeBg = isPending
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  ? 'bg-[#FEF3C7] text-[#78350F]'
                   : isShipping
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  ? 'bg-blue-50 text-blue-700'
                   : isCompleted
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-slate-700 border-slate-200';
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-slate-100 text-slate-700';
 
                 const badgeLabel = isPending
-                  ? 'Chờ xác nhận'
+                  ? 'Chờ duyệt'
                   : isShipping
                   ? 'Đang giao'
                   : isCompleted
-                  ? 'Đã thanh toán'
+                  ? 'Đã duyệt'
                   : 'Đã xử lý';
 
                 return (
                   <div
                     key={ord.id}
-                    className="grid grid-cols-12 items-center py-2.5 text-xs hover:bg-slate-50/80 px-1 rounded-lg transition-colors"
+                    className="grid grid-cols-12 items-center py-2.5 text-xs hover:bg-slate-50/80 px-2 rounded-lg transition-colors"
                   >
                     <div className="col-span-5 pr-1 min-w-0">
                       <Link
                         href="/admin/orders"
-                        className="font-bold text-slate-900 hover:text-blue-600 block truncate"
+                        className="font-bold text-[#1D4ED8] hover:underline block truncate font-mono text-[11px]"
                       >
                         {ord.code}
                       </Link>
@@ -386,7 +384,7 @@ export default async function AdminDashboardPage() {
 
                     <div className="col-span-4 text-right">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeBg} whitespace-nowrap`}
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${badgeBg} whitespace-nowrap`}
                       >
                         {badgeLabel}
                       </span>
@@ -401,12 +399,13 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Col 2: Hiệu suất AI Chat */}
+        {/* Col 2: Hiệu suất AI Chat matching Stitch */}
         <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col justify-between items-center text-center">
-          <div className="w-full text-left mb-2">
+          <div className="w-full flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
             <h2 className="text-[17px] font-semibold text-slate-800 tracking-tight">
               Hiệu suất AI Chat
             </h2>
+            <Bot className="w-4 h-4 text-[#5700C0]" />
           </div>
 
           {/* Donut Chart Visual */}
@@ -419,38 +418,16 @@ export default async function AdminDashboardPage() {
                   cy="50"
                   r="40"
                   fill="transparent"
-                  stroke="#f1f5f9"
+                  stroke="#EBEEF6"
                   strokeWidth="12"
                 />
-                {/* Gray Segment (13%) */}
+                {/* Blue-Purple Segment (68%) */}
                 <circle
                   cx="50"
                   cy="50"
                   r="40"
                   fill="transparent"
-                  stroke="#cbd5e1"
-                  strokeWidth="12"
-                  strokeDasharray="251.2"
-                  strokeDashoffset="0"
-                />
-                {/* Purple Segment (19%) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="#8b5cf6"
-                  strokeWidth="12"
-                  strokeDasharray="251.2"
-                  strokeDashoffset="32.6"
-                />
-                {/* Blue Segment (68%) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="#2563eb"
+                  stroke="#1D4ED8"
                   strokeWidth="12"
                   strokeDasharray="251.2"
                   strokeDashoffset="80.3"
@@ -460,50 +437,48 @@ export default async function AdminDashboardPage() {
 
               {/* Inner Center Content */}
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-0.5">
-                  <Bot className="w-4 h-4" />
-                </div>
-                <span className="text-xl font-extrabold text-slate-900">
-                  {SAMPLE_AI_STATS.resolved_percent}%
+                <span className="text-2xl font-bold text-[#1A1B23] tabular-nums">
+                  68%
+                </span>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Tự động hóa
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Legend */}
+          {/* Legend matching Stitch */}
           <div className="w-full space-y-2 text-xs text-slate-600 pt-3 border-t border-slate-100">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 bg-blue-600 rounded-xs shrink-0" />
-                <span>Resolved (Tự giải quyết)</span>
+                <span className="w-2.5 h-2.5 bg-[#1D4ED8] rounded-full shrink-0" />
+                <span>Tư vấn thành công</span>
               </div>
-              <span className="font-bold text-slate-900">{SAMPLE_AI_STATS.resolved_percent}%</span>
+              <span className="font-bold text-slate-900">68%</span>
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 bg-purple-500 rounded-xs shrink-0" />
-                <span>Escalated (Chuyển nhân viên)</span>
+                <span className="w-2.5 h-2.5 bg-slate-300 rounded-full shrink-0" />
+                <span>Chuyển nhân viên</span>
               </div>
-              <span className="font-bold text-slate-900">{SAMPLE_AI_STATS.escalated_percent}%</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 bg-slate-300 rounded-xs shrink-0" />
-                <span>Unanswered (Bỏ lỡ)</span>
-              </div>
-              <span className="font-bold text-slate-900">{SAMPLE_AI_STATS.unanswered_percent}%</span>
+              <span className="font-bold text-slate-900">32%</span>
             </div>
           </div>
         </div>
 
-        {/* Col 3: Cảnh báo tồn kho */}
+        {/* Col 3: Cảnh báo tồn kho matching Stitch */}
         <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100">
-              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-              <h2 className="text-[17px] font-semibold text-slate-800 tracking-tight">
-                Cảnh báo tồn kho
-              </h2>
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <h2 className="text-[17px] font-semibold text-slate-800 tracking-tight">
+                  Cảnh báo tồn kho
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF3C7] text-[#78350F] tabular-nums">
+                4 mã sắp hết
+              </span>
             </div>
 
             <div className="divide-y divide-slate-100">
@@ -537,7 +512,7 @@ export default async function AdminDashboardPage() {
 
                     <Link
                       href="/admin/products"
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors shrink-0 shadow-2xs cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-[#F3F4F9] hover:bg-[#DAE2FD] text-[#1D4ED8] text-xs font-semibold transition-colors shrink-0 shadow-2xs cursor-pointer"
                     >
                       Nhập thêm
                     </Link>
