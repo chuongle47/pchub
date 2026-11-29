@@ -537,7 +537,7 @@ export default async function AdminDashboardPage() {
 
                     <Link
                       href="/admin/products"
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-semibold border border-slate-200 transition-colors shrink-0 shadow-2xs cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors shrink-0 shadow-2xs cursor-pointer"
                     >
                       Nhập thêm
                     </Link>
