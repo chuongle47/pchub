@@ -247,149 +247,143 @@ export function PromotionHubView({
         </div>
 
         {/* ========================================================================= */}
-        {/* 1. HERO MOSAIC BANNER GRID (Replicating exact layout from user image)     */}
+        {/* 1. HERO BENTO GRID (Equal 6-6 Split matching Stitch Design)                */}
         {/* ========================================================================= */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-          {/* LEFT COLUMN: Large Hero Banner (Spanning 7 columns & 2 rows on Desktop) */}
-          <div
+        <section aria-label="Chương trình khuyến mãi nổi bật" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left Featured Mega Deal (6 cols) */}
+          <article
             onClick={() => setActiveModalPromo(heroMain)}
-            className="lg:col-span-7 relative rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer group shadow-md hover:shadow-xl transition-all duration-300 min-h-[380px] sm:min-h-[440px] flex flex-col justify-end border border-slate-200"
+            className="lg:col-span-6 relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[440px] flex flex-col justify-between p-6 lg:p-7 group cursor-pointer"
           >
-            {/* Background Image */}
             <div
               className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
               style={{ backgroundImage: `url(${heroMain.image})` }}
             />
-            {/* Dark gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/85 to-slate-900/25" />
 
-            {/* Top Badge */}
-            <div className="absolute top-4 left-4 z-10 flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-black bg-rose-600 text-white shadow-md uppercase tracking-wide">
-                {heroMain.tag}
+            {/* Top Badges */}
+            <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+              <span className="font-semibold text-xs px-3 py-1 rounded-full bg-rose-600 text-white shadow-sm">
+                MUA 1 TẶNG 1 • GIẢM ĐẾN 50%
               </span>
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-white/20 backdrop-blur-md text-white border border-white/30 flex items-center gap-1">
-                <Clock className="w-3 h-3" />
-                Đến {heroMain.validUntil}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 border border-white/20 text-white text-xs font-medium backdrop-blur-xs">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Đến {heroMain.validUntil}</span>
               </span>
             </div>
 
-            {/* Bottom Title Banner Overlay (Matching the bottom box in reference screenshot) */}
-            <div className="relative z-10 p-5 sm:p-7">
-              <h2 className="text-lg sm:text-2xl font-black text-white leading-tight drop-shadow-md group-hover:text-amber-300 transition-colors">
+            {/* Bottom Content */}
+            <div className="relative z-10 flex flex-col gap-3 mt-16">
+              <h2 className="text-xl sm:text-2xl font-bold text-white leading-snug group-hover:text-amber-300 transition-colors">
                 {heroMain.title}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-200 mt-2 line-clamp-2 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
                 {heroMain.description}
               </p>
-              <div className="mt-4 flex items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 group-hover:bg-rose-500 text-white text-xs font-bold shadow-lg transition-colors">
-                  <span>Xem Chi Tiết & Nhận Quà</span>
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-rose-600 group-hover:bg-rose-500 text-white text-xs font-semibold transition-colors shadow-sm">
+                  <span>Xem Chi Tiết &amp; Nhận Quà</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </span>
                 {heroMain.couponCode && (
-                  <span className="text-xs font-mono font-bold text-amber-300 bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-amber-300/30">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-800/90 border border-white/20 text-white font-mono text-xs">
                     Mã: {heroMain.couponCode}
                   </span>
                 )}
               </div>
             </div>
-          </div>
+          </article>
 
-          {/* RIGHT COLUMN: 3 Banners (1 Wide on Top, 2 Half-width on Bottom) */}
-          <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-5">
-            {/* Top Right Wide Banner (Mua 1 Tặng 1 Trà Sữa/Linh Kiện Mochi Style) */}
-            <div
+          {/* Right Bento Column (6 cols) */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
+            {/* Top Right Wide Promo */}
+            <article
               onClick={() => setActiveModalPromo(heroTopRight)}
-              className="relative rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer group shadow-md hover:shadow-xl transition-all duration-300 min-h-[190px] sm:min-h-[210px] flex flex-col justify-end p-5 border border-slate-200"
+              className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-6 group cursor-pointer"
             >
               <div
                 className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
                 style={{ backgroundImage: `url(${heroTopRight.image})` }}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/20" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/80 to-slate-900/25" />
 
-              {/* Big Header Text (Matching "MUA 1 TẶNG 1" in screenshot) */}
-              <div className="absolute top-4 left-4 z-10">
-                <span className="text-2xl sm:text-3xl font-black text-white tracking-wider uppercase drop-shadow-md">
-                  MUA 1 TẶNG 1
-                </span>
-                <span className="block text-xs font-bold text-emerald-400 tracking-wide mt-0.5">
-                  TẢN NHIỆT & QUẠT CASE ARGB
+              <div className="relative z-10 flex flex-col gap-1">
+                <span className="text-xs font-bold text-amber-300 uppercase tracking-wide">
+                  Mua 1 Tặng 1 • Tản Nhiệt &amp; Quạt ARGB
                 </span>
               </div>
 
-              {/* Bottom Card Title Overlay */}
-              <div className="relative z-10 bg-black/50 backdrop-blur-md rounded-xl p-3 border border-white/10 flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-white truncate">
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-8">
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-base font-bold text-white group-hover:text-amber-300 transition-colors">
                     {heroTopRight.title}
-                  </div>
-                  <div className="text-[10px] text-slate-300 mt-0.5">
+                  </h3>
+                  <p className="text-xs text-slate-300">
                     Áp dụng từ nay đến {heroTopRight.validUntil}
-                  </div>
+                  </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold shrink-0">
-                  Nhận Quà
+                <span className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 transition-colors self-start sm:self-auto shadow-sm">
+                  <span>Nhận Quà</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </span>
               </div>
-            </div>
+            </article>
 
-            {/* Bottom Two Half Banners (Summer Deal & Back to School) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 flex-1">
-              {/* Bottom Left Banner: Summer Deal */}
-              <div
+            {/* Bottom Right 2-Card Split */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 flex-1">
+              {/* Summer Deal */}
+              <article
                 onClick={() => setActiveModalPromo(heroBottomLeft)}
-                className="relative rounded-2xl overflow-hidden cursor-pointer group shadow-md hover:shadow-xl transition-all duration-300 min-h-[190px] sm:min-h-[210px] flex flex-col justify-end p-4 border border-slate-200"
+                className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-5 group cursor-pointer"
               >
                 <div
                   className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
                   style={{ backgroundImage: `url(${heroBottomLeft.image})` }}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/75 to-slate-900/20" />
 
-                <div className="absolute top-3 left-3 z-10">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-sky-600 text-white uppercase tracking-wider">
-                    SUMMER DEAL
+                <div className="relative z-10">
+                  <span className="text-xs font-bold px-2.5 py-1 rounded bg-blue-600 text-white uppercase tracking-wider">
+                    Summer Deal
                   </span>
                 </div>
 
-                <div className="relative z-10">
-                  <div className="text-xs font-bold text-white leading-tight line-clamp-2 group-hover:text-sky-300 transition-colors">
+                <div className="relative z-10 flex flex-col gap-2 mt-6">
+                  <h3 className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors line-clamp-2">
                     {heroBottomLeft.title}
-                  </div>
-                  <div className="text-[10px] text-sky-400 font-semibold mt-1">
-                    {heroBottomLeft.discountText}
-                  </div>
+                  </h3>
+                  <span className="text-xs font-semibold text-blue-400">
+                    {heroBottomLeft.discountText} →
+                  </span>
                 </div>
-              </div>
+              </article>
 
-              {/* Bottom Right Banner: Back to School */}
-              <div
+              {/* Back To School */}
+              <article
                 onClick={() => setActiveModalPromo(heroBottomRight)}
-                className="relative rounded-2xl overflow-hidden cursor-pointer group shadow-md hover:shadow-xl transition-all duration-300 min-h-[190px] sm:min-h-[210px] flex flex-col justify-end p-4 border border-slate-200"
+                className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-5 group cursor-pointer"
               >
                 <div
                   className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
                   style={{ backgroundImage: `url(${heroBottomRight.image})` }}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/75 to-slate-900/20" />
 
-                <div className="absolute top-3 left-3 z-10">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500 text-slate-900 uppercase tracking-wider">
-                    BACK TO SCHOOL
+                <div className="relative z-10">
+                  <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-500 text-slate-900 uppercase tracking-wider">
+                    Back To School
                   </span>
                 </div>
 
-                <div className="relative z-10">
-                  <div className="text-xs font-bold text-white leading-tight line-clamp-2 group-hover:text-amber-300 transition-colors">
+                <div className="relative z-10 flex flex-col gap-2 mt-6">
+                  <h3 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-2">
                     {heroBottomRight.title}
-                  </div>
-                  <div className="text-[10px] text-amber-300 font-semibold mt-1">
-                    {heroBottomRight.discountText}
-                  </div>
+                  </h3>
+                  <span className="text-xs font-semibold text-amber-300">
+                    {heroBottomRight.discountText} →
+                  </span>
                 </div>
-              </div>
+              </article>
             </div>
           </div>
         </section>
