@@ -39,7 +39,7 @@ function AdminLoginForm() {
   useEffect(() => {
     try {
       document.documentElement.classList.remove('dark');
-    } catch {}
+    } catch { }
 
     const updateTime = () => {
       const now = new Date();

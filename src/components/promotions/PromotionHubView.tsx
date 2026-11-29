@@ -222,19 +222,28 @@ export function PromotionHubView({
   const dontMissDeals = SAMPLE_PROMOTIONS.filter(p => p.badgeType === 'dont_miss' || p.category === 'holiday' || p.category === 'percent');
 
   return (
-    <div className="bg-[#f8fafc] text-slate-800 min-h-screen py-6 sm:py-10">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+    <div style={{ backgroundColor: '#F4F6FB', padding: '24px 0 64px' }} className="text-slate-800 min-h-screen">
+      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 24px' }}>
         {/* Page Breadcrumb & Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200">
+        <div
+          style={{ paddingBottom: '14px', marginBottom: '22px' }}
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-200/80"
+        >
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
+            <div style={{ marginBottom: '6px' }} className="flex items-center gap-2 text-xs font-medium text-slate-500">
               <Link href="/" className="hover:text-blue-600 transition-colors">Trang chủ</Link>
               <span>/</span>
-              <span className="text-blue-600">Khuyến Mãi & Săn Deal</span>
+              <span className="text-blue-600">Khuyến Mãi &amp; Săn Deal</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+            <h1
+              style={{ fontSize: '26px', fontWeight: 700, lineHeight: 1.25 }}
+              className="text-slate-900 tracking-tight flex flex-wrap items-center gap-2.5"
+            >
               <span>Đại Tiệc Khuyến Mãi PCHub</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+              <span
+                style={{ padding: '3px 10px', fontSize: '11px', fontWeight: 700 }}
+                className="inline-flex items-center gap-1 rounded-full bg-rose-50 text-rose-600 border border-rose-200"
+              >
                 <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
                 HOT DEAL
               </span>
@@ -242,51 +251,74 @@ export function PromotionHubView({
           </div>
           <div className="text-xs text-slate-500 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Cập nhật liên tục mỗi ngày theo sự kiện & ngày lễ</span>
+            <span>Cập nhật liên tục mỗi ngày theo sự kiện &amp; ngày lễ</span>
           </div>
         </div>
 
         {/* ========================================================================= */}
         {/* 1. HERO BENTO GRID (Equal 6-6 Split matching Stitch Design)                */}
         {/* ========================================================================= */}
-        <section aria-label="Chương trình khuyến mãi nổi bật" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <section
+          aria-label="Chương trình khuyến mãi nổi bật"
+          style={{ marginBottom: '26px', gap: '18px' }}
+          className="grid grid-cols-1 lg:grid-cols-12 items-stretch"
+        >
           {/* Left Featured Mega Deal (6 cols) */}
           <article
             onClick={() => setActiveModalPromo(heroMain)}
-            className="lg:col-span-6 relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[440px] flex flex-col justify-between p-6 lg:p-7 group cursor-pointer"
+            style={{ padding: '26px', minHeight: '420px', borderRadius: '16px' }}
+            className="lg:col-span-6 relative overflow-hidden bg-slate-900 border border-slate-200/80 shadow-sm flex flex-col justify-between group cursor-pointer"
           >
             <div
               className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
               style={{ backgroundImage: `url(${heroMain.image})` }}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/85 to-slate-900/25" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/80 to-slate-900/25" />
 
             {/* Top Badges */}
             <div className="relative z-10 flex flex-wrap items-center gap-2.5">
-              <span className="font-semibold text-xs px-3 py-1 rounded-full bg-rose-600 text-white shadow-sm">
+              <span
+                style={{ padding: '5px 12px', fontSize: '11px', fontWeight: 700 }}
+                className="rounded-full bg-rose-600 text-white shadow-sm"
+              >
                 MUA 1 TẶNG 1 • GIẢM ĐẾN 50%
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 border border-white/20 text-white text-xs font-medium backdrop-blur-xs">
+              <span
+                style={{ padding: '5px 12px', fontSize: '11px', fontWeight: 500 }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 border border-white/20 text-white backdrop-blur-xs"
+              >
                 <Clock className="w-3.5 h-3.5" />
                 <span>Đến {heroMain.validUntil}</span>
               </span>
             </div>
 
             {/* Bottom Content */}
-            <div className="relative z-10 flex flex-col gap-3 mt-16">
-              <h2 className="text-xl sm:text-2xl font-bold text-white leading-snug group-hover:text-amber-300 transition-colors">
+            <div className="relative z-10 flex flex-col gap-2.5 mt-12">
+              <h2
+                style={{ fontSize: '20px', fontWeight: 700, lineHeight: 1.35 }}
+                className="text-white group-hover:text-amber-300 transition-colors"
+              >
                 {heroMain.title}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-300 line-clamp-2 leading-relaxed">
+              <p
+                style={{ fontSize: '12.5px', lineHeight: 1.5 }}
+                className="text-slate-300 line-clamp-2"
+              >
                 {heroMain.description}
               </p>
-              <div className="pt-2 flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-rose-600 group-hover:bg-rose-500 text-white text-xs font-semibold transition-colors shadow-sm">
+              <div style={{ paddingTop: '8px' }} className="flex flex-wrap items-center gap-3">
+                <span
+                  style={{ padding: '9px 18px', fontSize: '12px', fontWeight: 600 }}
+                  className="inline-flex items-center gap-2 rounded-full bg-rose-600 group-hover:bg-rose-500 text-white transition-colors shadow-sm"
+                >
                   <span>Xem Chi Tiết &amp; Nhận Quà</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </span>
                 {heroMain.couponCode && (
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-800/90 border border-white/20 text-white font-mono text-xs">
+                  <span
+                    style={{ padding: '9px 16px', fontSize: '12px' }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-800/90 border border-white/20 text-white font-mono"
+                  >
                     Mã: {heroMain.couponCode}
                   </span>
                 )}
@@ -295,11 +327,12 @@ export function PromotionHubView({
           </article>
 
           {/* Right Bento Column (6 cols) */}
-          <div className="lg:col-span-6 flex flex-col gap-5">
+          <div style={{ gap: '18px' }} className="lg:col-span-6 flex flex-col">
             {/* Top Right Wide Promo */}
             <article
               onClick={() => setActiveModalPromo(heroTopRight)}
-              className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-6 group cursor-pointer"
+              style={{ padding: '22px 24px', minHeight: '200px', borderRadius: '16px' }}
+              className="relative overflow-hidden bg-slate-900 border border-slate-200/80 shadow-sm flex flex-col justify-between group cursor-pointer"
             >
               <div
                 className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
@@ -308,21 +341,27 @@ export function PromotionHubView({
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/80 to-slate-900/25" />
 
               <div className="relative z-10 flex flex-col gap-1">
-                <span className="text-xs font-bold text-amber-300 uppercase tracking-wide">
-                  Mua 1 Tặng 1 • Tản Nhiệt &amp; Quạt ARGB
+                <span style={{ fontSize: '11px', fontWeight: 700 }} className="text-amber-300 uppercase tracking-wide">
+                  MUA 1 TẶNG 1 • TẢN NHIỆT &amp; QUẠT ARGB
                 </span>
               </div>
 
-              <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-8">
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-6">
                 <div className="flex flex-col gap-1">
-                  <h3 className="text-base font-bold text-white group-hover:text-amber-300 transition-colors">
+                  <h3
+                    style={{ fontSize: '16px', fontWeight: 700, lineHeight: 1.35 }}
+                    className="text-white group-hover:text-amber-300 transition-colors"
+                  >
                     {heroTopRight.title}
                   </h3>
                   <p className="text-xs text-slate-300">
                     Áp dụng từ nay đến {heroTopRight.validUntil}
                   </p>
                 </div>
-                <span className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 transition-colors self-start sm:self-auto shadow-sm">
+                <span
+                  style={{ padding: '8px 16px', fontSize: '12px', fontWeight: 600 }}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white hover:bg-emerald-500 transition-colors self-start sm:self-auto shadow-sm"
+                >
                   <span>Nhận Quà</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </span>
@@ -330,11 +369,12 @@ export function PromotionHubView({
             </article>
 
             {/* Bottom Right 2-Card Split */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 flex-1">
+            <div style={{ gap: '18px' }} className="grid grid-cols-1 sm:grid-cols-2 flex-1">
               {/* Summer Deal */}
               <article
                 onClick={() => setActiveModalPromo(heroBottomLeft)}
-                className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-5 group cursor-pointer"
+                style={{ padding: '20px', minHeight: '200px', borderRadius: '16px' }}
+                className="relative overflow-hidden bg-slate-900 border border-slate-200/80 shadow-sm flex flex-col justify-between group cursor-pointer"
               >
                 <div
                   className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
@@ -343,13 +383,19 @@ export function PromotionHubView({
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/75 to-slate-900/20" />
 
                 <div className="relative z-10">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded bg-blue-600 text-white uppercase tracking-wider">
+                  <span
+                    style={{ padding: '4px 10px', fontSize: '10.5px', fontWeight: 700 }}
+                    className="rounded-md bg-blue-600 text-white uppercase tracking-wider"
+                  >
                     Summer Deal
                   </span>
                 </div>
 
-                <div className="relative z-10 flex flex-col gap-2 mt-6">
-                  <h3 className="text-sm font-bold text-white group-hover:text-blue-300 transition-colors line-clamp-2">
+                <div className="relative z-10 flex flex-col gap-1.5 mt-4">
+                  <h3
+                    style={{ fontSize: '14px', fontWeight: 700, lineHeight: 1.35 }}
+                    className="text-white group-hover:text-blue-300 transition-colors line-clamp-2"
+                  >
                     {heroBottomLeft.title}
                   </h3>
                   <span className="text-xs font-semibold text-blue-400">
@@ -361,7 +407,8 @@ export function PromotionHubView({
               {/* Back To School */}
               <article
                 onClick={() => setActiveModalPromo(heroBottomRight)}
-                className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm min-h-[210px] flex flex-col justify-between p-5 group cursor-pointer"
+                style={{ padding: '20px', minHeight: '200px', borderRadius: '16px' }}
+                className="relative overflow-hidden bg-slate-900 border border-slate-200/80 shadow-sm flex flex-col justify-between group cursor-pointer"
               >
                 <div
                   className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
@@ -370,13 +417,19 @@ export function PromotionHubView({
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/75 to-slate-900/20" />
 
                 <div className="relative z-10">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded bg-amber-500 text-slate-900 uppercase tracking-wider">
+                  <span
+                    style={{ padding: '4px 10px', fontSize: '10.5px', fontWeight: 700 }}
+                    className="rounded-md bg-amber-500 text-slate-900 uppercase tracking-wider"
+                  >
                     Back To School
                   </span>
                 </div>
 
-                <div className="relative z-10 flex flex-col gap-2 mt-6">
-                  <h3 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors line-clamp-2">
+                <div className="relative z-10 flex flex-col gap-1.5 mt-4">
+                  <h3
+                    style={{ fontSize: '14px', fontWeight: 700, lineHeight: 1.35 }}
+                    className="text-white group-hover:text-amber-300 transition-colors line-clamp-2"
+                  >
                     {heroBottomRight.title}
                   </h3>
                   <span className="text-xs font-semibold text-amber-300">
@@ -391,13 +444,17 @@ export function PromotionHubView({
         {/* ========================================================================= */}
         {/* 2. CATEGORY & FILTER TABS (Theo Ngày Sale, Dịp Lễ, % Giảm)                */}
         {/* ========================================================================= */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200">
+        <div
+          style={{ marginBottom: '26px', paddingBottom: '12px', gap: '10px' }}
+          className="flex items-center overflow-x-auto scrollbar-none border-b border-slate-200/80"
+        >
           <button
             onClick={() => setSelectedFilter('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            style={{ padding: '8px 18px', fontSize: '12.5px', fontWeight: 600 }}
+            className={`rounded-full transition-all whitespace-nowrap cursor-pointer ${
               selectedFilter === 'all'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                ? 'bg-[#0F172A] text-white shadow-sm'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
             }`}
           >
             Tất Cả Khuyến Mãi
@@ -405,49 +462,53 @@ export function PromotionHubView({
 
           <button
             onClick={() => setSelectedFilter('sale_hot')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+            style={{ padding: '8px 18px', fontSize: '12.5px', fontWeight: 600 }}
+            className={`rounded-full transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
               selectedFilter === 'sale_hot'
                 ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/20'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
             }`}
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Flame className="w-3.5 h-3.5 text-rose-500" />
             <span>Sale Hot Hôm Nay</span>
           </button>
 
           <button
             onClick={() => setSelectedFilter('holiday')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+            style={{ padding: '8px 18px', fontSize: '12.5px', fontWeight: 600 }}
+            className={`rounded-full transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
               selectedFilter === 'holiday'
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Dịp Lễ & Sự Kiện</span>
+            <Calendar className="w-3.5 h-3.5 text-blue-500" />
+            <span>Dịp Lễ &amp; Sự Kiện</span>
           </button>
 
           <button
             onClick={() => setSelectedFilter('percent')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+            style={{ padding: '8px 18px', fontSize: '12.5px', fontWeight: 600 }}
+            className={`rounded-full transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
               selectedFilter === 'percent'
                 ? 'bg-amber-500 text-slate-900 shadow-sm'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
             }`}
           >
-            <Percent className="w-3.5 h-3.5" />
+            <Percent className="w-3.5 h-3.5 text-amber-600" />
             <span>Giảm Sâu Theo %</span>
           </button>
 
           <button
             onClick={() => setSelectedFilter('bogo')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+            style={{ padding: '8px 18px', fontSize: '12.5px', fontWeight: 600 }}
+            className={`rounded-full transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
               selectedFilter === 'bogo'
                 ? 'bg-purple-600 text-white shadow-sm'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
             }`}
           >
-            <Gift className="w-3.5 h-3.5" />
+            <Gift className="w-3.5 h-3.5 text-purple-500" />
             <span>Mua 1 Tặng 1</span>
           </button>
         </div>
@@ -456,55 +517,87 @@ export function PromotionHubView({
         {/* 3. SECTION: "SALE HOT HÔM NAY" (Red badge header matching reference)      */}
         {/* ========================================================================= */}
         {(selectedFilter === 'all' || selectedFilter === 'sale_hot' || selectedFilter === 'bogo') && (
-          <section className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1.5 bg-rose-600 text-white text-xs font-black uppercase tracking-wider rounded-md shadow-xs">
-                SALE HOT HÔM NAY
-              </span>
-              <div className="flex-1 h-0.5 bg-rose-600/20 rounded-full" />
+          <section style={{ marginBottom: '36px' }}>
+            <div style={{ marginBottom: '16px' }} className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span
+                  style={{ padding: '5px 12px', fontSize: '11px', fontWeight: 700 }}
+                  className="bg-rose-600 text-white uppercase tracking-wider rounded-full shadow-xs"
+                >
+                  SALE HOT HÔM NAY
+                </span>
+                <span className="text-xs text-slate-500 font-medium">
+                  Ưu đãi đặc quyền trong ngày
+                </span>
+              </div>
+              <button
+                onClick={() => setSelectedFilter('sale_hot')}
+                className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+              >
+                Xem tất cả →
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div style={{ gap: '20px' }} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
               {saleHotDeals.map((promo) => (
                 <div
                   key={promo.id}
                   onClick={() => setActiveModalPromo(promo)}
-                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                  style={{ borderRadius: '16px' }}
+                  className="bg-white border border-slate-200/80 overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
-                  <div className="relative aspect-video w-full overflow-hidden bg-slate-100">
+                  <div className="relative h-48 w-full overflow-hidden bg-slate-100">
                     <img
                       src={promo.image}
                       alt={promo.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-600 text-white shadow-xs">
+                    <span
+                      style={{ top: '12px', left: '12px', padding: '4px 10px', fontSize: '11px', fontWeight: 700 }}
+                      className="absolute rounded-full bg-rose-600 text-white shadow-xs"
+                    >
                       {promo.discountText}
                     </span>
-                    <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded text-[10px] font-medium bg-black/60 text-white backdrop-blur-xs">
+                    <span
+                      style={{ bottom: '10px', right: '10px', padding: '3px 8px', fontSize: '10.5px', fontWeight: 500 }}
+                      className="absolute rounded bg-black/60 text-white backdrop-blur-xs"
+                    >
                       Đến {promo.validUntil}
                     </span>
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div style={{ padding: '18px 20px' }} className="flex-1 flex flex-col justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
+                      <h3
+                        style={{ fontSize: '15px', fontWeight: 700, lineHeight: 1.4 }}
+                        className="text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2"
+                      >
                         {promo.title}
                       </h3>
-                      <p className="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">
+                      <p
+                        style={{ marginTop: '6px', fontSize: '12.5px', lineHeight: 1.5 }}
+                        className="text-slate-500 line-clamp-2"
+                      >
                         {promo.description}
                       </p>
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <div
+                      style={{ marginTop: '14px', paddingTop: '12px' }}
+                      className="border-t border-slate-100 flex items-center justify-between text-xs"
+                    >
                       {promo.couponCode ? (
-                        <span className="font-mono font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-200">
+                        <span
+                          style={{ padding: '3px 8px', fontSize: '11.5px', fontWeight: 700 }}
+                          className="font-mono text-blue-600 bg-blue-50 rounded border border-blue-200"
+                        >
                           {promo.couponCode}
                         </span>
                       ) : (
                         <span className="text-emerald-600 font-semibold">Áp dụng tự động</span>
                       )}
                       <span className="text-blue-600 font-semibold group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-0.5">
-                        <span>Chi tiết</span>
+                        <span>Xem ưu đãi</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
@@ -519,37 +612,50 @@ export function PromotionHubView({
         {/* 4. SECTION: "ĐỪNG BỎ LỠ" (Dark badge header matching reference)           */}
         {/* ========================================================================= */}
         {(selectedFilter === 'all' || selectedFilter === 'holiday' || selectedFilter === 'percent') && (
-          <section className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span className="px-3 py-1.5 bg-slate-900 text-white text-xs font-black uppercase tracking-wider rounded-md shadow-xs">
+          <section style={{ marginBottom: '36px' }}>
+            <div style={{ marginBottom: '16px' }} className="flex items-center gap-3">
+              <span
+                style={{ padding: '5px 12px', fontSize: '11px', fontWeight: 700 }}
+                className="bg-slate-900 text-white uppercase tracking-wider rounded-full shadow-xs"
+              >
                 ĐỪNG BỎ LỠ
               </span>
               <div className="flex-1 h-0.5 bg-slate-200 rounded-full" />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div style={{ gap: '16px' }} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
               {dontMissDeals.map((promo) => (
                 <div
                   key={promo.id}
                   onClick={() => setActiveModalPromo(promo)}
-                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                  style={{ borderRadius: '16px' }}
+                  className="bg-white border border-slate-200/80 overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
                 >
-                  <div className="relative aspect-4/3 w-full overflow-hidden bg-slate-100">
+                  <div className="relative h-40 w-full overflow-hidden bg-slate-100">
                     <img
                       src={promo.image}
                       alt={promo.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded text-[10px] font-black bg-amber-500 text-slate-900 uppercase">
+                    <span
+                      style={{ top: '10px', left: '10px', padding: '3px 8px', fontSize: '10px', fontWeight: 700 }}
+                      className="absolute rounded bg-amber-500 text-slate-900 uppercase"
+                    >
                       {promo.tag}
                     </span>
                   </div>
 
-                  <div className="p-3.5 flex-1 flex flex-col justify-between">
-                    <h3 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
+                  <div style={{ padding: '14px 16px' }} className="flex-1 flex flex-col justify-between">
+                    <h3
+                      style={{ fontSize: '13.5px', fontWeight: 700, lineHeight: 1.4 }}
+                      className="text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2"
+                    >
                       {promo.title}
                     </h3>
-                    <div className="mt-3 flex items-center justify-between text-[11px] pt-2 border-t border-slate-100">
+                    <div
+                      style={{ marginTop: '10px', paddingTop: '10px' }}
+                      className="flex items-center justify-between text-[11.5px] border-t border-slate-100"
+                    >
                       <span className="text-slate-400">Đến {promo.validUntil}</span>
                       <span className="text-blue-600 font-bold">{promo.discountText}</span>
                     </div>
