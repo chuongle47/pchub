@@ -127,19 +127,19 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl animate-in fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link
             href="/admin/flash-sales"
-            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs"
           >
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <div>
-            <h1 className="text-xl font-bold text-white">
+            <h1 className="text-xl font-bold text-slate-900">
               {isEditing ? `Sửa Flash Sale: ${initialData.name}` : 'Tạo Chiến Dịch Flash Sale Mới'}
             </h1>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Thiết lập khung giờ vàng, giá xả kho và danh sách linh kiện giảm giá sốc
             </p>
           </div>
@@ -148,7 +148,7 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-lg shadow-amber-500/25 transition-all disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1e40af] text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-50 cursor-pointer"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           <span>{isEditing ? 'Lưu thay đổi' : 'Kích hoạt Flash Sale'}</span>
@@ -156,22 +156,22 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2 font-medium">
+          <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Campaign Details */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl space-y-4">
-        <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-          <Zap className="w-4 h-4 text-amber-400" />
+      <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-4">
+        <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+          <Zap className="w-4 h-4 text-amber-500" />
           <span>Cấu hình chiến dịch</span>
         </h2>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1">
-            Tên chương trình Flash Sale *
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Tên chương trình Flash Sale <span className="text-rose-500">*</span>
           </label>
           <input
             type="text"
@@ -179,40 +179,40 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ví dụ: Giờ Vàng Xả Kho Linh Kiện PC - Giảm Đến 40%"
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+            className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Thời gian bắt đầu *
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Thời gian bắt đầu <span className="text-rose-500">*</span>
             </label>
             <input
               type="datetime-local"
               required
               value={startsAt}
               onChange={(e) => setStartsAt(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+              className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Thời gian kết thúc *
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Thời gian kết thúc <span className="text-rose-500">*</span>
             </label>
             <input
               type="datetime-local"
               required
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+              className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             URL Banner chương trình (Tùy chọn)
           </label>
           <input
@@ -220,34 +220,34 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
             value={bannerUrl}
             onChange={(e) => setBannerUrl(e.target.value)}
             placeholder="https://images.unsplash.com/photo-..."
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+            className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
           />
         </div>
 
-        <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
+        <label className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
           <input
             type="checkbox"
             checked={isActive}
             onChange={(e) => setIsActive(e.target.checked)}
-            className="w-4 h-4 rounded text-amber-500 bg-slate-900 border-slate-700"
+            className="w-4 h-4 rounded text-[#1D4ED8] bg-white border-slate-300 focus:ring-[#1D4ED8]"
           />
           <div>
-            <span className="text-xs font-semibold text-white block">Kích hoạt hiển thị chiến dịch</span>
-            <span className="text-[10px] text-slate-400">Đồng hồ đếm ngược và giá sale sẽ tự động bật khi tới giờ</span>
+            <span className="text-xs font-semibold text-slate-900 block">Kích hoạt hiển thị chiến dịch</span>
+            <span className="text-[11px] text-slate-500">Đồng hồ đếm ngược và giá sale sẽ tự động bật khi tới giờ</span>
           </div>
         </label>
       </div>
 
       {/* Sale Products Selection */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl space-y-4">
+      <div className="p-6 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-white uppercase tracking-wider">
+          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
             Sản phẩm tham gia Flash Sale ({items.length})
           </h2>
           <button
             type="button"
             onClick={addItemRow}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D4ED8] border border-blue-200 text-xs font-semibold cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm sản phẩm</span>
@@ -255,6 +255,12 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
         </div>
 
         <div className="space-y-3">
+          {items.length === 0 && (
+            <div className="p-6 text-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
+              Chưa có sản phẩm nào. Bấm <strong>+ Thêm sản phẩm</strong> để chọn linh kiện đưa vào Flash Sale.
+            </div>
+          )}
+
           {items.map((item, idx) => {
             const prod = allProducts.find((p) => p.id === item.product_id);
             const discountPercent = prod && item.sale_price > 0 && item.sale_price < prod.price
@@ -262,54 +268,55 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
               : 0;
 
             return (
-              <div key={idx} className="flex flex-col sm:flex-row items-center gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+              <div key={idx} className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                 <div className="flex-1 w-full">
-                  <label className="block text-[10px] text-slate-400 mb-1">Chọn sản phẩm</label>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Chọn sản phẩm</label>
                   <select
                     value={item.product_id}
                     onChange={(e) => handleProductChange(idx, e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8]"
                   >
-                    <option value="">-- Chọn linh kiện --</option>
+                    <option value="" className="bg-white text-slate-900">-- Chọn linh kiện --</option>
                     {allProducts.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <option key={p.id} value={p.id} className="bg-white text-slate-900">
                         {p.name} (Gốc: {Number(p.price).toLocaleString('vi-VN')} ₫)
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="w-full sm:w-36">
-                  <label className="block text-[10px] text-slate-400 mb-1">Giá Sale (VNĐ)</label>
+                <div className="w-full sm:w-40">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Giá Sale (VNĐ)</label>
                   <input
                     type="number"
                     min={0}
                     value={item.sale_price}
                     onChange={(e) => handlePriceChange(idx, Number(e.target.value))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-400 font-bold"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-rose-600 font-bold focus:outline-none focus:border-[#1D4ED8]"
                   />
                   {discountPercent > 0 && (
-                    <span className="text-[10px] text-emerald-400 font-semibold block mt-0.5">
+                    <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">
                       Giảm {discountPercent}%
                     </span>
                   )}
                 </div>
 
                 <div className="w-full sm:w-28">
-                  <label className="block text-[10px] text-slate-400 mb-1">Giới hạn suất</label>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Giới hạn suất</label>
                   <input
                     type="number"
                     min={1}
                     value={item.quantity_limit}
                     onChange={(e) => handleLimitChange(idx, Number(e.target.value))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold text-center"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold text-center focus:outline-none focus:border-[#1D4ED8]"
                   />
                 </div>
 
                 <button
                   type="button"
                   onClick={() => removeItemRow(idx)}
-                  className="p-2 text-slate-500 hover:text-rose-400 self-end sm:self-center"
+                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg self-end sm:self-center cursor-pointer transition-colors"
+                  title="Xóa dòng"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
