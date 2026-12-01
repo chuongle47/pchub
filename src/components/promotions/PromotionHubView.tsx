@@ -721,36 +721,48 @@ export function PromotionHubView({
         {/* 6. PROMOTION DETAIL MODAL (Opens upon clicking any banner or promo card)  */}
         {/* ========================================================================= */}
         {activeModalPromo && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div
+            style={{ zIndex: 9999, padding: '24px 16px' }}
+            className="fixed inset-0 flex items-center justify-center bg-black/65 backdrop-blur-xs animate-in fade-in"
+            onClick={() => setActiveModalPromo(null)}
+          >
             <div
-              className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden animate-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col"
+              className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden animate-in zoom-in-95 duration-150 max-h-[88vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Banner Image */}
-              <div className="relative aspect-video w-full bg-slate-900 shrink-0">
+              <div style={{ height: '200px' }} className="relative w-full bg-slate-900 shrink-0">
                 <img
                   src={activeModalPromo.image}
                   alt={activeModalPromo.title}
                   className="w-full h-full object-cover"
                 />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
                 <button
                   onClick={() => setActiveModalPromo(null)}
-                  className="absolute top-4 right-4 p-2 rounded-full bg-black/60 hover:bg-black text-white transition-colors cursor-pointer"
+                  style={{ top: '14px', right: '14px', padding: '8px' }}
+                  className="absolute rounded-lg bg-black/65 hover:bg-black text-white transition-colors cursor-pointer"
                   aria-label="Đóng"
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="absolute bottom-3 left-4">
-                  <span className="px-3 py-1 rounded-md text-xs font-black bg-rose-600 text-white shadow-md">
+                <div style={{ bottom: '14px', left: '20px' }} className="absolute">
+                  <span
+                    style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 700 }}
+                    className="rounded-md bg-rose-600 text-white shadow-md"
+                  >
                     {activeModalPromo.discountText}
                   </span>
                 </div>
               </div>
 
               {/* Modal Body */}
-              <div className="p-6 overflow-y-auto space-y-5">
+              <div style={{ padding: '20px 24px' }} className="overflow-y-auto space-y-4">
                 <div>
-                  <h3 className="text-xl font-black text-slate-900 leading-tight">
+                  <h3
+                    style={{ fontSize: '18px', fontWeight: 700, lineHeight: 1.35 }}
+                    className="text-slate-900"
+                  >
                     {activeModalPromo.title}
                   </h3>
                   <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
@@ -763,24 +775,28 @@ export function PromotionHubView({
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {activeModalPromo.description}
                 </p>
 
                 {/* Coupon Code Box */}
                 {activeModalPromo.couponCode && (
-                  <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-3">
+                  <div
+                    style={{ padding: '14px 16px' }}
+                    className="rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-between gap-3"
+                  >
                     <div>
                       <span className="text-[11px] font-semibold text-blue-700 block">
                         Mã giảm giá độc quyền:
                       </span>
-                      <span className="text-base font-mono font-black text-blue-900 tracking-wider">
+                      <span className="text-base font-mono font-bold text-blue-900 tracking-wider">
                         {activeModalPromo.couponCode}
                       </span>
                     </div>
                     <button
                       onClick={() => handleCopyCoupon(activeModalPromo.couponCode!)}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                      style={{ padding: '8px 16px' }}
+                      className="rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       {copiedCode === activeModalPromo.couponCode ? (
                         <>
@@ -800,20 +816,24 @@ export function PromotionHubView({
                 {/* Products in this promotion */}
                 {activeModalPromo.products && activeModalPromo.products.length > 0 && (
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2.5">
+                    <h4
+                      style={{ fontSize: '11.5px', fontWeight: 700, marginBottom: '10px' }}
+                      className="text-slate-900 uppercase tracking-wider"
+                    >
                       Sản phẩm áp dụng trong chương trình:
                     </h4>
                     <div className="space-y-2.5">
                       {activeModalPromo.products.map((item, idx) => (
                         <div
                           key={idx}
-                          className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 gap-3 text-xs"
+                          style={{ padding: '12px 14px' }}
+                          className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200/80 gap-3 text-xs"
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <img
                               src={item.image}
                               alt={item.name}
-                              className="w-12 h-12 rounded-lg object-cover shrink-0 bg-white border border-slate-200"
+                              className="w-12 h-12 rounded-md object-cover shrink-0 bg-white border border-slate-200"
                             />
                             <div className="min-w-0">
                               <span className="font-semibold text-slate-900 block truncate" title={item.name}>
@@ -841,7 +861,8 @@ export function PromotionHubView({
                               });
                               alert(`Đã thêm "${item.name}" vào giỏ hàng!`);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] shadow-2xs whitespace-nowrap cursor-pointer shrink-0"
+                            style={{ padding: '7px 14px' }}
+                            className="rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] shadow-2xs whitespace-nowrap cursor-pointer shrink-0"
                           >
                             Mua ngay
                           </button>
@@ -853,13 +874,17 @@ export function PromotionHubView({
               </div>
 
               {/* Modal Footer */}
-              <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-400">
+              <div
+                style={{ padding: '14px 24px' }}
+                className="bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs shrink-0"
+              >
+                <span className="text-slate-500">
                   Số lượng quà tặng có hạn theo từng ngày.
                 </span>
                 <button
                   onClick={() => setActiveModalPromo(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold cursor-pointer"
+                  style={{ padding: '8px 18px' }}
+                  className="rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold cursor-pointer transition-colors"
                 >
                   Đóng
                 </button>
