@@ -1,6 +1,6 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import { sendOrderStatusUpdateEmail } from '@/lib/email-service';
 import { pool } from '@/lib/db';

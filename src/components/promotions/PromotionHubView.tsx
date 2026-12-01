@@ -23,26 +23,7 @@ import {
 } from 'lucide-react';
 import { useCartStore } from '@/lib/store';
 import ProductCard from '@/components/shop/ProductCard';
-
-interface PromoItem {
-  id: string;
-  title: string;
-  tag: string;
-  badgeType: 'hot' | 'dont_miss' | 'holiday' | 'percent';
-  discountText: string;
-  image: string;
-  validUntil: string;
-  category: 'holiday' | 'sale_hot' | 'bogo' | 'percent';
-  couponCode?: string;
-  description: string;
-  products?: Array<{
-    name: string;
-    originalPrice: number;
-    salePrice: number;
-    discountPercent: number;
-    image: string;
-  }>;
-}
+import { DEFAULT_PROMOTIONS, type PromoItem } from '@/lib/promotions-data';
 
 // Curated promotions matching the reference layout and PCHub hardware catalog
 const SAMPLE_PROMOTIONS: PromoItem[] = [
@@ -191,12 +172,14 @@ interface Props {
   initialFlashSales?: any[];
   initialSaleProducts?: any[];
   initialCoupons?: any[];
+  initialPromotions?: PromoItem[];
 }
 
 export function PromotionHubView({
   initialFlashSales = [],
   initialSaleProducts = [],
   initialCoupons = [],
+  initialPromotions = DEFAULT_PROMOTIONS,
 }: Props) {
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'sale_hot' | 'holiday' | 'percent' | 'bogo'>('all');
   const [activeModalPromo, setActiveModalPromo] = useState<PromoItem | null>(null);
@@ -210,17 +193,19 @@ export function PromotionHubView({
     setTimeout(() => setCopiedCode(null), 2500);
   };
 
+  const activePromotions = initialPromotions.length > 0 ? initialPromotions : DEFAULT_PROMOTIONS;
+
   const filteredPromos = selectedFilter === 'all'
-    ? SAMPLE_PROMOTIONS
-    : SAMPLE_PROMOTIONS.filter(p => p.category === selectedFilter);
+    ? activePromotions
+    : activePromotions.filter(p => p.category === selectedFilter);
 
-  const heroMain = SAMPLE_PROMOTIONS[0];
-  const heroTopRight = SAMPLE_PROMOTIONS[1];
-  const heroBottomLeft = SAMPLE_PROMOTIONS[2];
-  const heroBottomRight = SAMPLE_PROMOTIONS[3];
+  const heroMain = activePromotions[0] || DEFAULT_PROMOTIONS[0];
+  const heroTopRight = activePromotions[1] || DEFAULT_PROMOTIONS[1];
+  const heroBottomLeft = activePromotions[2] || DEFAULT_PROMOTIONS[2];
+  const heroBottomRight = activePromotions[3] || DEFAULT_PROMOTIONS[3];
 
-  const saleHotDeals = SAMPLE_PROMOTIONS.filter(p => p.badgeType === 'hot' || p.category === 'sale_hot' || p.category === 'bogo');
-  const dontMissDeals = SAMPLE_PROMOTIONS.filter(p => p.badgeType === 'dont_miss' || p.category === 'holiday' || p.category === 'percent');
+  const saleHotDeals = activePromotions.filter(p => p.badgeType === 'hot' || p.category === 'sale_hot' || p.category === 'bogo');
+  const dontMissDeals = activePromotions.filter(p => p.badgeType === 'dont_miss' || p.category === 'holiday' || p.category === 'percent');
 
   return (
     <div style={{ backgroundColor: '#F4F6FB', padding: '24px 0 64px' }} className="text-slate-800 min-h-screen">

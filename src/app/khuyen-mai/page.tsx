@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { PromotionHubView } from '@/components/promotions/PromotionHubView';
+import { DEFAULT_PROMOTIONS } from '@/lib/promotions-data';
 
 export const metadata: Metadata = {
   title: 'Khuyến Mãi & Săn Deal Công Nghệ Hot Nhất | PCHub',
@@ -13,18 +14,19 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 60; // Revalidate every 60 seconds
+export const revalidate = 0;
 
 export default async function KhuyenMaiPage() {
   const supabase = await createClient();
 
-  // Fetch active flash sales and discounted products
+  // Fetch active flash sales, discounted products, coupons, and managed promotion campaigns
   let flashSales: any[] = [];
   let saleProducts: any[] = [];
   let coupons: any[] = [];
+  let promotions = DEFAULT_PROMOTIONS;
 
   try {
-    const [{ data: fsData }, { data: prodData }, { data: cpData }] = await Promise.all([
+    const [{ data: fsData }, { data: prodData }, { data: cpData }, { data: promoSetting }] = await Promise.all([
       supabase
         .from('flash_sales')
         .select('*, items:flash_sale_items(*, product:products(*))')
@@ -45,11 +47,19 @@ export default async function KhuyenMaiPage() {
         .eq('is_active', true)
         .order('created_at', { ascending: false })
         .limit(6),
+      supabase
+        .from('settings')
+        .select('value')
+        .eq('key', 'promotions_campaigns')
+        .maybeSingle(),
     ]);
 
     flashSales = fsData || [];
     saleProducts = prodData || [];
     coupons = cpData || [];
+    if (promoSetting?.value && Array.isArray(promoSetting.value) && promoSetting.value.length > 0) {
+      promotions = promoSetting.value.filter((p: any) => p.is_active !== false);
+    }
   } catch (err) {
     console.error('Error loading promotion data:', err);
   }
@@ -59,6 +69,7 @@ export default async function KhuyenMaiPage() {
       initialFlashSales={flashSales}
       initialSaleProducts={saleProducts}
       initialCoupons={coupons}
+      initialPromotions={promotions}
     />
   );
 }

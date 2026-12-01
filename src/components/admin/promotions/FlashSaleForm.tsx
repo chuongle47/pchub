@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -13,7 +13,9 @@ import {
   Sparkles,
   Loader2,
   AlertCircle,
+  Upload,
 } from 'lucide-react';
+import { readLocalImageFile } from '@/lib/image-upload';
 import {
   createFlashSaleAction,
   updateFlashSaleAction,
@@ -63,7 +65,15 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
   const [error, setError] = useState<string | null>(null);
 
   const addItemRow = () => {
-    setItems([...items, { product_id: allProducts[0]?.id || '', sale_price: 0, quantity_limit: 5 }]);
+    const first = allProducts[0];
+    setItems([
+      ...items,
+      {
+        product_id: first?.id || '',
+        sale_price: first ? Math.round(first.price * 0.85) : 0,
+        quantity_limit: 5,
+      },
+    ]);
   };
 
   const removeItemRow = (idx: number) => {
@@ -111,10 +121,14 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
         is_active: isActive,
       };
 
-      if (isEditing) {
-        await updateFlashSaleAction(initialData.id, payload, validItems);
-      } else {
-        await createFlashSaleAction(payload, validItems);
+      const res = isEditing
+        ? await updateFlashSaleAction(initialData.id, payload, validItems)
+        : await createFlashSaleAction(payload, validItems);
+
+      if (!res?.success) {
+        setError(res?.error || 'Lỗi khi lưu chiến dịch Flash Sale.');
+        setSaving(false);
+        return;
       }
 
       router.push('/admin/flash-sales');
@@ -213,15 +227,57 @@ export function FlashSaleForm({ initialData, initialItems = [], allProducts }: P
 
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            URL Banner chương trình (Tùy chọn)
+            Banner chương trình (Dán URL hoặc chọn ảnh từ máy)
           </label>
-          <input
-            type="url"
-            value={bannerUrl}
-            onChange={(e) => setBannerUrl(e.target.value)}
-            placeholder="https://images.unsplash.com/photo-..."
-            className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
-          />
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={bannerUrl}
+              onChange={(e) => setBannerUrl(e.target.value)}
+              placeholder="https://images.unsplash.com/photo-... hoặc chọn ảnh từ máy"
+              className="flex-1 bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20"
+            />
+            <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer transition-colors shrink-0">
+              <Upload className="w-4 h-4 text-[#1D4ED8]" />
+              <span>Chọn ảnh từ máy</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const dataUrl = await readLocalImageFile(file);
+                    setBannerUrl(dataUrl);
+                  } catch (err: any) {
+                    setError(err.message || 'Không thể tải ảnh từ máy.');
+                  } finally {
+                    e.target.value = '';
+                  }
+                }}
+              />
+            </label>
+          </div>
+          {bannerUrl && (
+            <div className="mt-2.5 flex items-center gap-3 p-2 rounded-lg bg-slate-50 border border-slate-200">
+              <img
+                src={bannerUrl}
+                alt="Banner preview"
+                className="w-28 h-16 rounded object-cover border border-slate-200 bg-white shrink-0"
+              />
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] font-medium text-slate-700 truncate">Xem trước ảnh banner</p>
+                <button
+                  type="button"
+                  onClick={() => setBannerUrl('')}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline mt-0.5 cursor-pointer"
+                >
+                  Xóa ảnh
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <label className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
