@@ -112,7 +112,8 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200"
+      style={{ padding: '72px 16px 24px' }}
+      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
@@ -120,7 +121,10 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input bar */}
-        <div className="flex items-center px-4 sm:px-5 border-b border-slate-100 gap-3 bg-slate-50/50">
+        <div
+          style={{ padding: '0 20px' }}
+          className="flex items-center border-b border-slate-100 gap-3 bg-slate-50/50"
+        >
           <Search className="w-5 h-5 text-blue-600 shrink-0" />
           <input
             autoFocus
@@ -128,12 +132,14 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo mã đơn, khách hàng, tên linh kiện, SKU..."
-            className="w-full bg-transparent py-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
+            style={{ padding: '16px 0' }}
+            className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none font-medium"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              style={{ padding: '4px' }}
+              className="rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
               title="Xóa tìm kiếm"
             >
               <X className="w-4 h-4" />
@@ -141,27 +147,32 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
           )}
           <button
             onClick={onClose}
-            className="px-2 py-0.5 text-[11px] font-mono font-medium text-slate-500 bg-white rounded-md border border-slate-200 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+            style={{ padding: '4px 10px' }}
+            className="text-[11px] font-mono font-medium text-slate-500 bg-white rounded-md border border-slate-200 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer shrink-0"
           >
             ESC
           </button>
         </div>
 
         {/* Content list */}
-        <div className="max-h-[420px] overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div style={{ padding: '20px' }} className="max-h-[420px] overflow-y-auto space-y-5">
           {!query && (
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                <span>Phím tắt & Thao tác nhanh</span>
+              <div
+                style={{ marginBottom: '12px' }}
+                className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5"
+              >
+                <span>Phím tắt &amp; Thao tác nhanh</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {quickLinks.map((item, i) => {
                   const Icon = item.icon;
                   return (
                     <button
                       key={i}
                       onClick={() => navigateTo(item.href)}
-                      className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 hover:bg-blue-50/70 text-left transition-all border border-slate-200/70 hover:border-blue-200 group cursor-pointer"
+                      style={{ padding: '12px 14px' }}
+                      className="flex items-center gap-3 rounded-xl bg-slate-50 hover:bg-blue-50/70 text-left transition-all border border-slate-200/70 hover:border-blue-200 group cursor-pointer"
                     >
                       <div className="w-8 h-8 rounded-lg bg-blue-50 group-hover:bg-blue-100 text-blue-600 flex items-center justify-center shrink-0 transition-colors">
                         <Icon className="w-4 h-4" />
@@ -180,7 +191,7 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
           {query && (
             <>
               {loading && (
-                <div className="py-10 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-2">
+                <div style={{ padding: '40px 16px' }} className="text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-2">
                   <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                   <span>Đang tìm kiếm thông tin...</span>
                 </div>
@@ -188,16 +199,20 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
 
               {!loading && results.orders.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <div
+                    style={{ marginBottom: '10px' }}
+                    className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5"
+                  >
                     <ShoppingCart className="w-3.5 h-3.5 text-blue-500" />
                     <span>Đơn hàng ({results.orders.length})</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {results.orders.map((o) => (
                       <button
                         key={o.id}
                         onClick={() => navigateTo(`/admin/orders/${o.id}`)}
-                        className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-blue-50/60 text-left transition-all border border-slate-100 hover:border-blue-200 group cursor-pointer"
+                        style={{ padding: '12px 14px' }}
+                        className="w-full flex items-center justify-between rounded-xl hover:bg-blue-50/60 text-left transition-all border border-slate-100 hover:border-blue-200 group cursor-pointer"
                       >
                         <div>
                           <div className="text-xs font-bold text-slate-900 group-hover:text-blue-600">
@@ -219,18 +234,22 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
 
               {!loading && results.products.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <div
+                    style={{ marginBottom: '10px' }}
+                    className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5"
+                  >
                     <Cpu className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Linh kiện & Sản phẩm ({results.products.length})</span>
+                    <span>Linh kiện &amp; Sản phẩm ({results.products.length})</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {results.products.map((p) => (
                       <button
                         key={p.id}
                         onClick={() => navigateTo(`/admin/products/${p.id}`)}
-                        className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-emerald-50/60 text-left transition-all border border-slate-100 hover:border-emerald-200 group cursor-pointer"
+                        style={{ padding: '12px 14px' }}
+                        className="w-full flex items-center justify-between rounded-xl hover:bg-emerald-50/60 text-left transition-all border border-slate-100 hover:border-emerald-200 group cursor-pointer"
                       >
-                        <div className="pr-4 truncate flex-1">
+                        <div style={{ paddingRight: '16px' }} className="truncate flex-1">
                           <div className="text-xs font-semibold text-slate-900 group-hover:text-emerald-700 truncate">
                             {p.name}
                           </div>
@@ -249,16 +268,20 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
 
               {!loading && results.quotes.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <div
+                    style={{ marginBottom: '10px' }}
+                    className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5"
+                  >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-purple-500" />
                     <span>Báo giá cấu hình PC ({results.quotes.length})</span>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {results.quotes.map((q) => (
                       <button
                         key={q.id}
                         onClick={() => navigateTo(`/admin/quotes/${q.id}`)}
-                        className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-purple-50/60 text-left transition-all border border-slate-100 hover:border-purple-200 group cursor-pointer"
+                        style={{ padding: '12px 14px' }}
+                        className="w-full flex items-center justify-between rounded-xl hover:bg-purple-50/60 text-left transition-all border border-slate-100 hover:border-purple-200 group cursor-pointer"
                       >
                         <div>
                           <div className="text-xs font-bold text-slate-900 group-hover:text-purple-700">
@@ -282,8 +305,8 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
                 results.orders.length === 0 &&
                 results.products.length === 0 &&
                 results.quotes.length === 0 && (
-                  <div className="py-12 text-center text-xs text-slate-500">
-                    Không tìm thấy dữ liệu phù hợp với từ khóa "{query}".
+                  <div style={{ padding: '44px 16px' }} className="text-center text-xs text-slate-500">
+                    Không tìm thấy dữ liệu phù hợp với từ khóa &ldquo;{query}&rdquo;.
                   </div>
                 )}
             </>
@@ -291,7 +314,10 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
         </div>
 
         {/* Footer command bar */}
-        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+        <div
+          style={{ padding: '12px 20px' }}
+          className="bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400"
+        >
           <div className="flex items-center gap-3">
             <span>Dùng phím <strong>ESC</strong> để đóng</span>
             <span>•</span>
