@@ -1,4 +1,4 @@
-﻿'use server';
+'use server';
 
 import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
@@ -8,7 +8,7 @@ import { z } from 'zod';
 // VALIDATION SCHEMAS
 // ============================================================================
 
-export const ProductSchema = z.object({
+const ProductSchema = z.object({
   name: z.string().min(2, 'Tên sản phẩm phải có ít nhất 2 ký tự'),
   slug: z.string().min(2, 'Slug không được để trống'),
   sku: z.string().optional().nullable(),
@@ -25,7 +25,7 @@ export const ProductSchema = z.object({
   is_active: z.boolean().default(true),
 });
 
-export const CategorySchema = z.object({
+const CategorySchema = z.object({
   name: z.string().min(2, 'Tên danh mục phải có ít nhất 2 ký tự'),
   slug: z.string().min(2, 'Slug không được để trống'),
   icon: z.string().optional().nullable(),
@@ -34,7 +34,7 @@ export const CategorySchema = z.object({
   is_active: z.boolean().default(true),
 });
 
-export const BrandSchema = z.object({
+const BrandSchema = z.object({
   name: z.string().min(2, 'Tên hãng phải có ít nhất 2 ký tự'),
   slug: z.string().min(2, 'Slug không được để trống'),
   logo_url: z.string().optional().nullable(),
