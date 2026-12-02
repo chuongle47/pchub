@@ -90,7 +90,7 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
 
   return (
     <AdminToastProvider>
-      <div className="min-h-screen bg-[#f8f9fa] text-slate-900 flex antialiased admin-shell overflow-x-hidden">
+      <div className="min-h-screen bg-[#f8f9fa] text-slate-900 flex antialiased admin-shell overflow-x-clip">
         {/* Sidebar matching Stitch */}
         <AdminSidebar
           collapsed={collapsed}

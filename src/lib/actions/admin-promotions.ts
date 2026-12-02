@@ -1,4 +1,4 @@
-﻿'use server';
+'use server';
 
 import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';

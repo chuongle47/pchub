@@ -6,7 +6,6 @@ import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
 import { normalizeUser } from '@/lib/auth';
-import { CompanyApiService } from '@/lib/auth-api';
 import { supabase } from '@/lib/supabase';
 
 function encodeUserToken(user: object): string {
@@ -31,7 +30,12 @@ function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(
+    searchParams.get('error') === 'oauth_failed'
+      ? 'Đăng nhập bằng mạng xã hội không thành công. Vui lòng thử lại.'
+      : ''
+  );
 
   // Load saved email on mount
   useEffect(() => {
@@ -83,66 +87,75 @@ function LoginForm() {
   };
 
   const completeLogin = async (loginEmail: string, loginPassword: string) => {
-    const result = await CompanyApiService.login(loginEmail, loginPassword);
+    setLoading(true);
+    try {
+      const { data, error: authErr } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim().toLowerCase(),
+        password: loginPassword,
+      });
 
-    if (!result.success || !result.token) {
-      let friendlyMsg = result.message || 'Đăng nhập không thành công.';
-      const msgLower = (result.message || '').toLowerCase();
-      if (
-        msgLower.includes('unauthorized') ||
-        msgLower.includes('unauthenticated') ||
-        msgLower.includes('invalid credentials')
-      ) {
-        friendlyMsg = 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.';
+      if (authErr || !data.user) {
+        const msgLower = (authErr?.message || '').toLowerCase();
+        if (
+          msgLower.includes('invalid login credentials') ||
+          msgLower.includes('invalid credentials') ||
+          msgLower.includes('unauthorized')
+        ) {
+          setError('Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.');
+        } else {
+          setError(authErr?.message || 'Đăng nhập không thành công.');
+        }
+        return false;
       }
-      setError(friendlyMsg);
-      return false;
-    }
 
-    const profileResult = await CompanyApiService.getProfile(result.token);
-    const rawUser = profileResult.success && profileResult.user ? profileResult.user : result.user;
-    const user = normalizeUser(rawUser);
+      const authUser = data.user;
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('full_name, phone, avatar_url, role')
+        .eq('id', authUser.id)
+        .maybeSingle();
 
-    if (!user) {
-      setError('Đăng nhập thành công nhưng không lấy được thông tin người dùng từ API.');
-      return false;
-    }
+      const fullName =
+        profile?.full_name ||
+        authUser.user_metadata?.full_name ||
+        authUser.email?.split('@')[0] ||
+        'Khách hàng PCHub';
 
-    setUser(user);
+      const user = normalizeUser({
+        id: authUser.id,
+        email: authUser.email,
+        name: fullName,
+        phone: profile?.phone || '',
+        avatar: profile?.avatar_url || authUser.user_metadata?.avatar_url || '',
+        role: profile?.role || 'customer',
+      });
 
-    const serializedUser = JSON.stringify(user);
-    document.cookie = `pchub-user=${encodeURIComponent(serializedUser)}; path=/; max-age=2592000; SameSite=Lax`;
-    document.cookie = `pchub-token=${encodeUserToken(user)}; path=/; max-age=2592000; SameSite=Lax`;
-    document.cookie = `nks_token=${encodeURIComponent(result.token)}; path=/; max-age=2592000; SameSite=Lax`;
-
-    if (rememberMe) {
-      localStorage.setItem('remembered_email', loginEmail);
-    }
-
-    // Save to Supabase database
-    if (user.email) {
-      try {
-        const { saveUserToDatabase } = await import('@/lib/user-service');
-        await saveUserToDatabase({
-          email: user.email,
-          name: user.name,
-          first_name: user.firstname,
-          last_name: user.lastname,
-          phone: user.phone,
-          dob: user.dob,
-          gender: user.gender !== undefined ? (user.gender === 0 ? 'Nam' : user.gender === 1 ? 'Nữ' : 'Khác') : undefined,
-          avatar_url: user.avatar,
-          nks_user_id: user.id?.toString(),
-          nks_token: result.token,
-          remember_me: rememberMe
-        });
-      } catch (error) {
-        console.error('Error saving to database:', error);
+      if (!user) {
+        setError('Không thể khởi tạo thông tin người dùng.');
+        return false;
       }
-    }
 
-    router.push(searchParams.get('next') || '/tai-khoan');
-    return true;
+      setUser(user);
+
+      const serializedUser = JSON.stringify(user);
+      document.cookie = `pchub-user=${encodeURIComponent(serializedUser)}; path=/; max-age=2592000; SameSite=Lax`;
+      document.cookie = `pchub-token=${encodeUserToken(user)}; path=/; max-age=2592000; SameSite=Lax`;
+
+      if (rememberMe) {
+        localStorage.setItem('remembered_email', loginEmail.trim());
+      } else {
+        localStorage.removeItem('remembered_email');
+      }
+
+      router.push(searchParams.get('next') || '/tai-khoan');
+      router.refresh();
+      return true;
+    } catch (err: any) {
+      setError(err?.message || 'Đã có lỗi xảy ra khi đăng nhập.');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

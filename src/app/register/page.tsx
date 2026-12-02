@@ -5,9 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, ArrowRight, User, Mail, Lock, Sparkles, Copy, Check, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useAuthStore } from '@/lib/store';
+import { normalizeUser } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const setUser = useAuthStore((state) => state.setUser);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
@@ -133,20 +136,54 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      // For now, redirect to login since we don't have a register API
-      // In production, this would call a registration API
-      setTimeout(() => {
-        router.push('/login?registered=true');
-      }, 1000);
-    } catch (err) {
-      setError('Đăng ký không thành công. Vui lòng thử lại.');
+      const regRes = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: formData.fullName.trim(),
+          email: emailTrimmed,
+          password: formData.password,
+        }),
+      });
+      const regData = await regRes.json();
+      if (!regRes.ok || !regData.success) {
+        setError(regData.message || 'Đăng ký không thành công. Vui lòng thử lại.');
+        return;
+      }
+
+      const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
+        email: emailTrimmed,
+        password: formData.password,
+      });
+
+      if (!loginErr && loginData.user) {
+        const user = normalizeUser({
+          id: loginData.user.id,
+          email: loginData.user.email,
+          name: formData.fullName.trim(),
+          role: 'customer',
+        });
+        if (user) {
+          setUser(user);
+          document.cookie = `pchub-user=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=2592000; SameSite=Lax`;
+          if (loginData.session?.access_token) {
+            document.cookie = `pchub-token=${loginData.session.access_token}; path=/; max-age=2592000; SameSite=Lax`;
+          }
+        }
+        router.push('/tai-khoan');
+        router.refresh();
+        return;
+      }
+
+      router.push('/login?registered=true');
+    } catch (err: any) {
+      setError(err?.message || 'Đăng ký không thành công. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Chức năng đăng ký tài khoản chưa xử lý backend - tạm thời ẩn
-  const SHOW_REGISTER_FORM = false;
+  const SHOW_REGISTER_FORM = true;
 
   return (
     <div style={{
