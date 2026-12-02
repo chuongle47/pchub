@@ -237,8 +237,13 @@ export default function ProfilePage() {
       gender: genderMap[gender] ?? 0,
     };
 
-    // Call NKS API: nks/user/updateInfo
-    const res = await CompanyApiService.updateInfo(token, payload);
+    // Call Supabase-backed Profile API
+    const apiRes = await fetch('/api/account/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'updateInfo', ...payload }),
+    });
+    const res = await apiRes.json();
 
     if (res.success) {
       syncLocalUserState({
@@ -268,20 +273,9 @@ export default function ProfilePage() {
         });
       }
 
-      // Try fetching updated profile directly from NKS
-      if (token) {
-        const freshProfile = await CompanyApiService.getProfile(token);
-        if (freshProfile.success && freshProfile.user) {
-          if (emailTrimmed) {
-            freshProfile.user.email = emailTrimmed;
-          }
-          syncLocalUserState(freshProfile.user);
-        }
-      }
-
       showNotification('success', 'Cập nhật thông tin tài khoản thành công!');
     } else {
-      showNotification('error', res.message || 'Cập nhật thông tin thất bại từ máy chủ NKS.');
+      showNotification('error', res.message || 'Cập nhật thông tin thất bại.');
     }
     setLoading(false);
   };
@@ -316,8 +310,13 @@ export default function ProfilePage() {
       password: newPassword,
     };
 
-    // Call NKS API: nks/user/updatePass
-    const res = await CompanyApiService.updatePass(token, payload);
+    // Call Supabase-backed Password API
+    const apiRes = await fetch('/api/account/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'updatePass', ...payload }),
+    });
+    const res = await apiRes.json();
 
     if (res.success) {
       showNotification('success', res.message || 'Cập nhật mật khẩu thành công!');
@@ -452,11 +451,16 @@ export default function ProfilePage() {
     const rawBase64 = await helperUrlToBase64(avatarUrl);
     const avatarBase64 = await getCroppedAvatarCanvas(rawBase64, avatarScale, avatarPosition, 300);
 
-    // Call NKS API: nks/user/updateAvatar
-    const res = await CompanyApiService.updateAvatar(token, avatarBase64);
+    // Call Supabase-backed Avatar API
+    const apiRes = await fetch('/api/account/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'updateAvatar', avatar: avatarBase64 }),
+    });
+    const res = await apiRes.json();
 
     if (res.success) {
-      const serverAvatar = res.data?.avatar || res.data?.data?.avatar || res.data?.url || avatarBase64;
+      const serverAvatar = res.avatar || avatarBase64;
       setAvatarUrl(serverAvatar);
       handleResetAvatarTransform();
       syncLocalUserState({ avatar: serverAvatar });
@@ -470,7 +474,7 @@ export default function ProfilePage() {
 
       showNotification('success', res.message || 'Cập nhật avatar thành công!');
     } else {
-      showNotification('error', res.message || 'Cập nhật avatar thất bại từ máy chủ NKS.');
+      showNotification('error', res.message || 'Cập nhật avatar thất bại.');
     }
     setLoading(false);
   };
@@ -630,8 +634,13 @@ export default function ProfilePage() {
       place: cccdIssuePlace,
     };
 
-    // Call NKS API: nks/user/updateCccd
-    const res = await CompanyApiService.updateCccd(token, payload);
+    // Call Supabase-backed CCCD API
+    const apiRes = await fetch('/api/account/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'updateCccd', ...payload }),
+    });
+    const res = await apiRes.json();
 
     if (res.success) {
       syncLocalUserState({
