@@ -157,19 +157,24 @@ export const useAuthStore = create<AuthStore>()(
           useWishlistStore.getState().syncUserWishlist(user ? (user.id || user.email) : null);
         }
       },
-      logout: () => {
+      logout: async () => {
         set({ user: null });
         if (typeof window !== 'undefined') {
           useWishlistStore.getState().clearWishlist();
+          localStorage.removeItem('pchub-profile-extra');
+          localStorage.removeItem('pchub-auth');
+          document.cookie = 'pchub-user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+          document.cookie = 'pchub-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+          document.cookie = 'nks_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+          try {
+            const { supabase } = await import('@/lib/supabase');
+            await supabase.auth.signOut();
+          } catch {}
+          try {
+            await fetch('/api/auth/logout', { method: 'POST' });
+          } catch {}
+          window.location.href = '/login';
         }
-        document.cookie =
-          'pchub-user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-        document.cookie =
-          'pchub-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-        document.cookie =
-          'nks_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-        localStorage.removeItem('pchub-profile-extra');
-        window.location.href = '/login';
       },
     }),
     { name: 'pchub-auth' }

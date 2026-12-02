@@ -32,9 +32,9 @@ export default function AccountSidebar({ userName: initialName, userEmail: initi
   const userName = nksUser?.name || storeUser?.name || initialName || 'Khách hàng';
   const userEmail = nksUser?.email || storeUser?.email || initialEmail || '';
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     localStorage.removeItem('pchub-profile-extra');
-    logout();
+    await logout();
   };
 
   return (
