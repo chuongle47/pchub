@@ -34,11 +34,17 @@ export async function GET(request: Request) {
         );
       } catch {}
 
+      const rawAvatar = user.user_metadata?.avatar_url || '';
+      const safeAvatar =
+        typeof rawAvatar === 'string' && !rawAvatar.startsWith('data:') && rawAvatar.length <= 500
+          ? rawAvatar
+          : '';
+
       const normalized = {
         id: user.id,
         email: user.email || '',
         name: fullName,
-        avatar: user.user_metadata?.avatar_url || '',
+        ...(safeAvatar ? { avatar: safeAvatar } : {}),
         role: 'customer',
       };
 

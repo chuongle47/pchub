@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/lib/store';
-import { normalizeUser } from '@/lib/auth';
+import { normalizeUser, toCompactCookieUser } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 function encodeUserToken(user: object): string {
@@ -137,9 +137,10 @@ function LoginForm() {
 
       setUser(user);
 
-      const serializedUser = JSON.stringify(user);
+      const compactUser = toCompactCookieUser(user) || { id: user.id, email: user.email, name: user.name, role: user.role };
+      const serializedUser = JSON.stringify(compactUser);
       document.cookie = `pchub-user=${encodeURIComponent(serializedUser)}; path=/; max-age=2592000; SameSite=Lax`;
-      document.cookie = `pchub-token=${encodeUserToken(user)}; path=/; max-age=2592000; SameSite=Lax`;
+      document.cookie = `pchub-token=${encodeUserToken(compactUser)}; path=/; max-age=2592000; SameSite=Lax`;
 
       if (rememberMe) {
         localStorage.setItem('remembered_email', loginEmail.trim());

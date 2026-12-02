@@ -42,6 +42,31 @@ export function normalizeUser(rawUser: any): User | null {
   };
 }
 
+/**
+ * Strip data: URLs and oversized fields so user cookies stay well under browser/Vercel header limits.
+ */
+export function toCompactCookieUser(rawUser: any) {
+  const normalized = normalizeUser(rawUser);
+  if (!normalized) return null;
+  const safeAvatar =
+    typeof normalized.avatar === 'string' &&
+    !normalized.avatar.startsWith('data:') &&
+    normalized.avatar.length <= 500
+      ? normalized.avatar
+      : undefined;
+
+  return {
+    id: normalized.id,
+    name: normalized.name,
+    email: normalized.email,
+    phone: normalized.phone,
+    role: normalized.role,
+    ...(safeAvatar ? { avatar: safeAvatar } : {}),
+    ...(normalized.dob ? { dob: normalized.dob } : {}),
+    ...(normalized.gender !== undefined ? { gender: normalized.gender } : {}),
+  };
+}
+
 function decodeUserCookie(value?: string): User | null {
   if (!value) return null;
 
@@ -70,11 +95,11 @@ export async function getCurrentUser(): Promise<User | null> {
     const cookieStore = await cookies();
 
     const directUser = cookieStore.get('pchub-user')?.value;
-    const directResult = decodeUserCookie(directUser);
+    const directResult = directUser && directUser.length <= 4096 ? decodeUserCookie(directUser) : null;
     if (directResult) return directResult;
 
     const legacyUser = cookieStore.get('pchub-token')?.value;
-    const legacyResult = decodeUserCookie(legacyUser);
+    const legacyResult = legacyUser && legacyUser.length <= 4096 ? decodeUserCookie(legacyUser) : null;
     if (legacyResult) return legacyResult;
 
     return null;

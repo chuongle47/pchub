@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useState, useEffect } from 'react';
 import { useAuthStore } from '@/lib/store';
+import { toCompactCookieUser } from '@/lib/auth';
 import { 
   CheckCircle2, 
   AlertCircle,
@@ -181,7 +182,13 @@ export default function ProfilePage() {
     if (!user) return;
     const newProfile = { ...user, ...updatedFields };
     setUser(newProfile as any);
-    document.cookie = `pchub-user=${encodeURIComponent(JSON.stringify(newProfile))}; path=/; max-age=2592000; SameSite=Lax`;
+    const compactUser = toCompactCookieUser(newProfile) || {
+      id: newProfile.id,
+      email: newProfile.email,
+      name: newProfile.name,
+      role: newProfile.role,
+    };
+    document.cookie = `pchub-user=${encodeURIComponent(JSON.stringify(compactUser))}; path=/; max-age=2592000; SameSite=Lax`;
     router.refresh();
   };
 

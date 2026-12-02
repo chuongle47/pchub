@@ -54,18 +54,54 @@ export async function POST(request: Request) {
         );
       }
 
+      let finalAvatarUrl = avatar;
+
+      // Upload base64 data:image to Supabase Storage so JWT/cookie metadata never bloats >32KB
+      if (avatar.startsWith('data:image/')) {
+        const match = avatar.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (match) {
+          try {
+            const mime = match[1];
+            const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+            const buffer = Buffer.from(match[2], 'base64');
+            const filePath = `avatars/${userId || 'user'}-${Date.now()}.${ext}`;
+            const { error: upErr } = await admin.storage
+              .from('product-images')
+              .upload(filePath, buffer, { contentType: mime, upsert: true });
+
+            if (!upErr) {
+              const { data: pub } = admin.storage.from('product-images').getPublicUrl(filePath);
+              if (pub?.publicUrl) {
+                finalAvatarUrl = pub.publicUrl;
+              }
+            }
+          } catch {}
+        }
+      }
+
+      const cleanMeta: Record<string, any> = {};
+      for (const [k, v] of Object.entries(existingMeta || {})) {
+        if (typeof v === 'string' && (v.startsWith('data:') || v.length > 1000)) continue;
+        cleanMeta[k] = v;
+      }
+      if (!finalAvatarUrl.startsWith('data:') && finalAvatarUrl.length <= 500) {
+        cleanMeta.avatar_url = finalAvatarUrl;
+      } else {
+        delete cleanMeta.avatar_url;
+      }
+
       if (userId) {
-        await admin.from('profiles').update({ avatar_url: avatar }).eq('id', userId);
+        await admin.from('profiles').update({ avatar_url: finalAvatarUrl }).eq('id', userId);
         try {
           await admin.auth.admin.updateUserById(userId, {
-            user_metadata: { ...existingMeta, avatar_url: avatar },
+            user_metadata: cleanMeta,
           });
         } catch {}
       }
 
       return NextResponse.json({
         success: true,
-        avatar,
+        avatar: finalAvatarUrl,
         message: 'Cập nhật ảnh đại diện thành công!',
       });
     }
@@ -75,6 +111,12 @@ export async function POST(request: Request) {
       const phone = String(body.phone || '').trim();
       const dob = body.dob || null;
       const gender = body.gender;
+
+      const cleanMeta: Record<string, any> = {};
+      for (const [k, v] of Object.entries(existingMeta || {})) {
+        if (typeof v === 'string' && (v.startsWith('data:') || v.length > 1000)) continue;
+        cleanMeta[k] = v;
+      }
 
       if (userId) {
         await admin
@@ -88,7 +130,7 @@ export async function POST(request: Request) {
         try {
           await admin.auth.admin.updateUserById(userId, {
             user_metadata: {
-              ...existingMeta,
+              ...cleanMeta,
               full_name: fullName,
               phone,
               dob,

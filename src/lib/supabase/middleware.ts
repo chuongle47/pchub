@@ -6,11 +6,59 @@ const DEFAULT_SUPABASE_URL = 'https://nlalyoyazlgsimzudtxw.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5sYWx5b3lhemxnc2ltenVkdHh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzMjI3MTEsImV4cCI6MjEwMzg5ODcxMX0.u1XILt3xFd3FM9ZZhRRz6b2G0ckGOYabwumjDEC9F08';
 
 export async function updateSession(request: NextRequest) {
+  // Evict oversized legacy cookies (e.g., base64 avatars saved in cookies/JWT) before headers exceed Vercel's 32KB cap
+  const allCookies = request.cookies.getAll();
+  const oversizedSet = new Set<string>();
+  let sbCookieTotalLen = 0;
+  const sbCookieNames: string[] = [];
+
+  for (const c of allCookies) {
+    if (
+      (c.name === 'pchub-user' || c.name === 'pchub-token' || c.name === 'nks_token') &&
+      c.value.length > 2048
+    ) {
+      oversizedSet.add(c.name);
+    }
+    if (c.name.startsWith('sb-')) {
+      sbCookieTotalLen += c.name.length + c.value.length;
+      sbCookieNames.push(c.name);
+    }
+  }
+
+  if (sbCookieTotalLen > 12288) {
+    for (const name of sbCookieNames) oversizedSet.add(name);
+  }
+
+  const sanitizedHeaders = new Headers(request.headers);
+  if (oversizedSet.size > 0) {
+    for (const name of oversizedSet) {
+      request.cookies.delete(name);
+    }
+    const remainingCookieHeader = request.cookies
+      .getAll()
+      .map((c) => `${c.name}=${c.value}`)
+      .join('; ');
+    if (remainingCookieHeader) {
+      sanitizedHeaders.set('cookie', remainingCookieHeader);
+    } else {
+      sanitizedHeaders.delete('cookie');
+    }
+  }
+
   let response = NextResponse.next({
     request: {
-      headers: request.headers,
+      headers: sanitizedHeaders,
     },
   });
+
+  const applyEvictions = (res: NextResponse) => {
+    if (oversizedSet.size > 0) {
+      for (const name of oversizedSet) {
+        res.cookies.set(name, '', { path: '/', maxAge: 0 });
+      }
+    }
+    return res;
+  };
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
@@ -21,13 +69,25 @@ export async function updateSession(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({
-          request,
+        cookiesToSet.forEach(({ name, value }) => {
+          if (value && value.length <= 4096) {
+            request.cookies.set(name, value);
+          }
         });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
-        );
+        const nextHeaders = new Headers(sanitizedHeaders);
+        const cookieStr = request.cookies
+          .getAll()
+          .map((c) => `${c.name}=${c.value}`)
+          .join('; ');
+        if (cookieStr) nextHeaders.set('cookie', cookieStr);
+        response = NextResponse.next({
+          request: { headers: nextHeaders },
+        });
+        cookiesToSet.forEach(({ name, value, options }) => {
+          if (!value || value.length <= 4096) {
+            response.cookies.set(name, value, options);
+          }
+        });
       },
     },
   });
@@ -80,17 +140,17 @@ export async function updateSession(request: NextRequest) {
       if (!isLoginPage) {
         const loginUrl = new URL('/admin/login', request.url);
         loginUrl.searchParams.set('next', pathname);
-        return NextResponse.redirect(loginUrl);
+        return applyEvictions(NextResponse.redirect(loginUrl));
       }
-      return response;
+      return applyEvictions(response);
     }
 
     // Already staff, accessing login page -> redirect to /admin
     if (isLoginPage) {
-      return NextResponse.redirect(new URL('/admin', request.url));
+      return applyEvictions(NextResponse.redirect(new URL('/admin', request.url)));
     }
 
-    return response;
+    return applyEvictions(response);
   }
 
   // 2. STOREFRONT PROTECTED ROUTES (/tai-khoan)
@@ -100,14 +160,14 @@ export async function updateSession(request: NextRequest) {
 
   const storefrontAuthRoutes = ['/login', '/register', '/dang-nhap', '/dang-ky', '/forgot-password'];
   if (storefrontAuthRoutes.some((route) => pathname.startsWith(route)) && isAuthenticated) {
-    return NextResponse.redirect(new URL('/tai-khoan', request.url));
+    return applyEvictions(NextResponse.redirect(new URL('/tai-khoan', request.url)));
   }
 
   if (pathname.startsWith('/tai-khoan') && !isAuthenticated) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', pathname);
-    return NextResponse.redirect(loginUrl);
+    return applyEvictions(NextResponse.redirect(loginUrl));
   }
 
-  return response;
+  return applyEvictions(response);
 }
