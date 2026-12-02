@@ -33,18 +33,27 @@ export default function RegisterPage() {
   const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string | null>(null);
   const [recaptchaToken, setRecaptchaToken] = useState('');
   const recaptchaRef = useRef<HTMLDivElement | null>(null);
+  const recaptchaWidgetIdRef = useRef<number | null>(null);
+
+  const resetRecaptcha = () => {
+    setRecaptchaToken('');
+    const grecaptcha = typeof window !== 'undefined' ? (window as any).grecaptcha : null;
+    if (grecaptcha && recaptchaWidgetIdRef.current !== null) {
+      try {
+        grecaptcha.reset(recaptchaWidgetIdRef.current);
+      } catch {}
+    }
+  };
 
   const loadCaptcha = async () => {
     try {
-      const res = await fetch('/api/auth/captcha');
+      const res = await fetch('/api/auth/captcha', { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
         setCaptchaQuestion(data.question);
         setCaptchaToken(data.token);
         setCaptchaAnswer('');
-        if (data.siteKey) {
-          setRecaptchaSiteKey(data.siteKey);
-        }
+        setRecaptchaSiteKey(data.siteKey || null);
       }
     } catch {}
   };
@@ -55,26 +64,55 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (!recaptchaSiteKey || typeof window === 'undefined') return;
+    let cancelled = false;
+
     const renderWidget = () => {
+      if (cancelled) return;
       const grecaptcha = (window as any).grecaptcha;
-      if (grecaptcha && recaptchaRef.current && recaptchaRef.current.childElementCount === 0) {
-        grecaptcha.render(recaptchaRef.current, {
-          sitekey: recaptchaSiteKey,
-          callback: (token: string) => setRecaptchaToken(token),
-          'expired-callback': () => setRecaptchaToken(''),
-        });
-      }
+      if (!grecaptcha?.ready) return;
+      grecaptcha.ready(() => {
+        if (cancelled || !recaptchaRef.current || recaptchaRef.current.childElementCount > 0) return;
+        try {
+          recaptchaWidgetIdRef.current = grecaptcha.render(recaptchaRef.current, {
+            sitekey: recaptchaSiteKey,
+            theme: 'light',
+            callback: (token: string) => setRecaptchaToken(token),
+            'expired-callback': () => setRecaptchaToken(''),
+            'error-callback': () => setRecaptchaToken(''),
+          });
+        } catch {}
+      });
     };
+
     if ((window as any).grecaptcha?.render) {
       renderWidget();
-      return;
+      return () => { cancelled = true; };
     }
+
+    const existingScript = document.querySelector('script[src*="google.com/recaptcha/api.js"]');
+    if (existingScript) {
+      const interval = setInterval(() => {
+        if ((window as any).grecaptcha?.render) {
+          clearInterval(interval);
+          renderWidget();
+        }
+      }, 100);
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
+    }
+
+    (window as any).__pchubRecaptchaReady = renderWidget;
     const script = document.createElement('script');
-    script.src = 'https://www.google.com/recaptcha/api.js?render=explicit';
+    script.src = 'https://www.google.com/recaptcha/api.js?onload=__pchubRecaptchaReady&render=explicit&hl=vi';
     script.async = true;
     script.defer = true;
-    script.onload = () => setTimeout(renderWidget, 150);
     document.body.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
   }, [recaptchaSiteKey]);
 
   const handleGenerateStrongPassword = () => {
@@ -225,6 +263,7 @@ export default function RegisterPage() {
       const regData = await regRes.json();
       if (!regRes.ok || !regData.success) {
         setError(regData.message || 'Đăng ký không thành công. Vui lòng thử lại.');
+        resetRecaptcha();
         loadCaptcha();
         return;
       }
@@ -668,7 +707,7 @@ export default function RegisterPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
                 <ShieldCheck size={16} color="#16a34a" />
-                Xác minh bảo mật (reCAPTCHA)
+                {recaptchaSiteKey ? 'Xác minh bảo mật (Google reCAPTCHA)' : 'Xác minh bảo mật chống Bot'}
               </span>
               {!recaptchaSiteKey && (
                 <button
@@ -693,7 +732,9 @@ export default function RegisterPage() {
             </div>
 
             {recaptchaSiteKey ? (
-              <div ref={recaptchaRef} />
+              <div style={{ display: 'flex', justifyContent: 'center', overflowX: 'auto', paddingTop: '2px' }}>
+                <div ref={recaptchaRef} />
+              </div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{

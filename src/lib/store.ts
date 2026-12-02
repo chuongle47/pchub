@@ -285,9 +285,31 @@ export const useUIStore = create<UIStore>()((set) => ({
 }));
 
 // ==================== WISHLIST STORE ====================
+let wishlistMutationSeq = 0;
+
+function readCookieUser(): any | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const match = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('pchub-user='));
+    if (!match) return null;
+    const rawVal = match.slice('pchub-user='.length);
+    if (!rawVal) return null;
+    return JSON.parse(decodeURIComponent(rawVal));
+  } catch {
+    return null;
+  }
+}
+
 function getActiveWishlistUserKey(): string | null {
   if (typeof window === 'undefined') return null;
   try {
+    const memUser = useAuthStore.getState().user;
+    if (memUser?.id || memUser?.email) {
+      return String(memUser.id || memUser.email).toLowerCase().trim();
+    }
+
     const authStorage = localStorage.getItem('pchub-auth');
     if (authStorage) {
       const parsed = JSON.parse(authStorage);
@@ -295,6 +317,11 @@ function getActiveWishlistUserKey(): string | null {
       if (user?.id || user?.email) {
         return String(user.id || user.email).toLowerCase().trim();
       }
+    }
+
+    const cookieUser = readCookieUser();
+    if (cookieUser?.id || cookieUser?.email) {
+      return String(cookieUser.id || cookieUser.email).toLowerCase().trim();
     }
   } catch {}
   return null;
@@ -359,63 +386,133 @@ function showWishlistLoginPrompt() {
 
 interface WishlistStore {
   ids: string[];
-  addWishlist: (id: string) => boolean;
-  removeWishlist: (id: string) => void;
-  toggleWishlist: (id: string) => boolean;
-  toggle: (id: string) => boolean;
-  syncUserWishlist: (userKey?: string | null) => void;
-  clearWishlist: () => void;
+  addWishlist: (id: string, altId?: string) => boolean;
+  removeWishlist: (id: string, altId?: string) => void;
+  toggleWishlist: (id: string, altId?: string) => boolean;
+  toggle: (id: string, altId?: string) => boolean;
+  syncUserWishlist: (userKey?: string | null) => Promise<void> | void;
+  clearWishlist: (clearServer?: boolean) => void;
 }
 
 export const useWishlistStore = create<WishlistStore>()((set, get) => ({
   ids: [],
-  syncUserWishlist: (userKey) => {
+  syncUserWishlist: async (userKey) => {
     const key = userKey ? String(userKey).toLowerCase().trim() : getActiveWishlistUserKey();
     if (!key) {
       set({ ids: [] });
       return;
     }
-    const userIds = loadWishlistForUser(key);
-    set({ ids: userIds });
+
+    const seqAtStart = wishlistMutationSeq;
+    const localIds = loadWishlistForUser(key);
+    set({ ids: localIds });
+
+    if (typeof window === 'undefined') return;
+    try {
+      const res = await fetch('/api/account/wishlist', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.success || !Array.isArray(data.ids)) return;
+      if (wishlistMutationSeq !== seqAtStart) return;
+
+      const dbIds: string[] = data.ids;
+      if (dbIds.length === 0 && localIds.length > 0) {
+        const syncedIds: string[] = [];
+        for (const itemId of localIds) {
+          try {
+            const postRes = await fetch('/api/account/wishlist', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productId: itemId }),
+            });
+            const postData = await postRes.json();
+            if (postRes.ok && postData?.id) {
+              syncedIds.push(postData.id);
+            }
+          } catch {}
+        }
+        const merged = Array.from(new Set(syncedIds));
+        set({ ids: merged });
+        saveWishlistForUser(key, merged);
+      } else {
+        set({ ids: dbIds });
+        saveWishlistForUser(key, dbIds);
+      }
+    } catch {}
   },
-  clearWishlist: () => {
+  clearWishlist: (clearServer = false) => {
+    wishlistMutationSeq++;
+    const key = getActiveWishlistUserKey();
     set({ ids: [] });
+    if (clearServer) {
+      if (key) saveWishlistForUser(key, []);
+      if (typeof window !== 'undefined') {
+        fetch('/api/account/wishlist?all=true', { method: 'DELETE' }).catch(() => {});
+      }
+    }
   },
-  addWishlist: (id) => {
+  addWishlist: (id, altId) => {
     const key = getActiveWishlistUserKey();
     if (!key) {
       showWishlistLoginPrompt();
       return false;
     }
-    const newIds = Array.from(new Set([...get().ids, id]));
+    wishlistMutationSeq++;
+    const cleanTarget = String(id || altId || '').trim();
+    if (!cleanTarget) return false;
+
+    const newIds = Array.from(new Set([...get().ids, cleanTarget]));
     set({ ids: newIds });
     saveWishlistForUser(key, newIds);
+
+    fetch('/api/account/wishlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId: id, slug: altId }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data.id && data.id !== cleanTarget) {
+          const updated = Array.from(
+            new Set(get().ids.map((x) => (x === cleanTarget || x === altId ? data.id : x)))
+          );
+          set({ ids: updated });
+          saveWishlistForUser(key, updated);
+        }
+      })
+      .catch(() => {});
+
     return true;
   },
-  removeWishlist: (id) => {
+  removeWishlist: (id, altId) => {
     const key = getActiveWishlistUserKey();
-    const newIds = get().ids.filter((item) => item !== id);
+    wishlistMutationSeq++;
+    const newIds = get().ids.filter((item) => item !== id && (!altId || item !== altId));
     set({ ids: newIds });
     if (key) {
       saveWishlistForUser(key, newIds);
+      const params = new URLSearchParams();
+      if (id) params.set('productId', id);
+      if (altId) params.set('slug', altId);
+      fetch(`/api/account/wishlist?${params.toString()}`, { method: 'DELETE' }).catch(() => {});
     }
   },
-  toggleWishlist: (id) => {
+  toggleWishlist: (id, altId) => {
     const key = getActiveWishlistUserKey();
     if (!key) {
       showWishlistLoginPrompt();
       return false;
     }
-    const exists = get().ids.includes(id);
+    const exists = get().ids.includes(id) || Boolean(altId && get().ids.includes(altId));
     if (exists) {
-      get().removeWishlist(id);
+      get().removeWishlist(id, altId);
       return false;
     } else {
-      return get().addWishlist(id);
+      return get().addWishlist(id, altId);
     }
   },
-  toggle: (id) => {
-    return get().toggleWishlist(id);
+  toggle: (id, altId) => {
+    return get().toggleWishlist(id, altId);
   },
 }));
 

@@ -199,7 +199,7 @@ export default function ProductCard({
   const handleToggleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(id || slug);
+    toggleWishlist(id || slug, slug && id && slug !== id ? slug : undefined);
   };
 
   // Handle Compare Toggle

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Search, ShoppingCart, User, Bot, Heart, Menu, X } from 'lucide-react';
-import { useCartStore, useUIStore, useWishlistStore } from '@/lib/store';
+import { useCartStore, useUIStore, useWishlistStore, useAuthStore } from '@/lib/store';
 import CartDrawer from './layout/CartDrawer';
 import CategoryDropdownMenu from './layout/CategoryDropdownMenu';
 
@@ -33,12 +33,33 @@ export default function Navbar() {
   const toggleCart = useCartStore((s) => s.toggleCart);
   const setChatOpen = useUIStore((s) => s.setChatOpen);
   const wishlistCount = useWishlistStore((s) => s.ids.length);
+  const syncUserWishlist = useWishlistStore((s) => s.syncUserWishlist);
+  const authUser = useAuthStore((s) => s.user);
+  const setAuthUser = useAuthStore((s) => s.setUser);
 
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
     setIsHydrated(true);
-  }, []);
+    let mounted = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((userData) => {
+        if (!mounted || !userData?.id) return;
+        const current = useAuthStore.getState().user;
+        if (!current || current.id !== userData.id || current.email !== userData.email) {
+          setAuthUser(userData);
+        } else {
+          syncUserWishlist(userData.id || userData.email);
+        }
+      })
+      .catch(() => {
+        syncUserWishlist();
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [setAuthUser, syncUserWishlist]);
 
   const cartCount = isHydrated ? cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0) : 0;
   const visibleWishlistCount = isHydrated ? wishlistCount : 0;
@@ -317,9 +338,9 @@ export default function Navbar() {
 
             {/* User */}
             <Link
-              href="/login"
-              aria-label="Tài khoản / Đăng nhập"
-              title="Tài khoản / Đăng nhập"
+              href={isHydrated && authUser ? '/tai-khoan' : '/login'}
+              aria-label={isHydrated && authUser ? 'Tài khoản của tôi' : 'Tài khoản / Đăng nhập'}
+              title={isHydrated && authUser ? `Xin chào, ${authUser.name || authUser.email}` : 'Tài khoản / Đăng nhập'}
               style={{
                 color: 'rgba(255,255,255,0.85)',
                 border: '1.5px solid rgba(255,255,255,0.18)',

@@ -23,8 +23,12 @@ export async function GET(request: NextRequest) {
     const min_price = min_price_str ? parseFloat(min_price_str) : undefined;
     const max_price = max_price_str ? parseFloat(max_price_str) : undefined;
     const page = page_str ? parseInt(page_str, 10) : 1;
-    const limit = limit_str ? parseInt(limit_str, 10) : 16;
     const ids = idsParam ? idsParam.split(',').filter(Boolean) : undefined;
+    const limit = limit_str
+      ? parseInt(limit_str, 10)
+      : ids && ids.length > 16
+      ? Math.min(ids.length, 100)
+      : 16;
 
     const result = await getProducts({
       category_id,

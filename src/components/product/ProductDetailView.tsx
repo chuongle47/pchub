@@ -73,7 +73,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
   const addItem = useCartStore(s => s.addItem);
   const setCartOpen = useCartStore(s => s.setOpen);
   const toggleWishlist = useWishlistStore(s => s.toggleWishlist);
-  const isWishlisted = useWishlistStore(s => s.ids.includes(product.id));
+  const isWishlisted = useWishlistStore(s => s.ids.includes(product.id) || (product.slug ? s.ids.includes(product.slug) : false));
 
   const compareItems = useCompareStore(s => s.items);
   const toggleCompare = useCompareStore(s => s.toggleCompare);
@@ -1152,7 +1152,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                   </button>
 
                   <button
-                    onClick={() => toggleWishlist(product.id)}
+                    onClick={() => toggleWishlist(product.id, product.slug)}
                     aria-label="Thêm vào danh sách yêu thích"
                     style={{
                       background: isWishlisted ? '#fef2f2' : '#f8fafc',

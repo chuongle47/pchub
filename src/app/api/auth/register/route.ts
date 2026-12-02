@@ -51,7 +51,9 @@ export async function POST(request: Request) {
     }
 
     // Security Captcha verification
-    const hasGoogleKey = Boolean(process.env.RECAPTCHA_SECRET_KEY);
+    const hasGoogleKey = Boolean(
+      process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY && process.env.RECAPTCHA_SECRET_KEY
+    );
     if (hasGoogleKey) {
       const ok = await verifyGoogleRecaptcha(recaptchaToken);
       if (!ok) {

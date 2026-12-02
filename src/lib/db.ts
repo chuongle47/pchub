@@ -175,7 +175,20 @@ export async function getProducts(filter: ProductsFilter) {
       query = query.eq('slug', slug);
     }
     if (ids && ids.length > 0) {
-      query = query.in('id', ids);
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const slugSafeRegex = /^[a-zA-Z0-9_-]+$/;
+      const uuidIds = ids.filter((v) => uuidRegex.test(v));
+      const slugIds = ids.filter((v) => !uuidRegex.test(v) && slugSafeRegex.test(v));
+
+      if (uuidIds.length > 0 && slugIds.length > 0) {
+        query = query.or(`id.in.(${uuidIds.join(',')}),slug.in.(${slugIds.join(',')})`);
+      } else if (uuidIds.length > 0) {
+        query = query.in('id', uuidIds);
+      } else if (slugIds.length > 0) {
+        query = query.in('slug', slugIds);
+      } else {
+        return { products: [], pagination: { total: 0, page: pageNum, limit: limitNum, totalPages: 1 } };
+      }
     }
     if (filter.is_sale) {
       query = query.not('sale_price', 'is', null).gt('sale_price', 0);
