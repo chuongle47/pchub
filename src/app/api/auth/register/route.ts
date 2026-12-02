@@ -1,16 +1,36 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { verifyCaptchaChallenge, verifyGoogleRecaptcha } from '@/lib/captcha';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const fullName = String(body.fullName || '').trim();
+    const phone = String(body.phone || '').replace(/\s+/g, '').trim();
+    const dob = String(body.dob || '').trim();
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
+    const recaptchaToken = String(body.recaptchaToken || '');
+    const captchaToken = String(body.captchaToken || '');
+    const captchaAnswer = String(body.captchaAnswer || '');
 
     if (!fullName || fullName.length < 2) {
       return NextResponse.json(
         { success: false, message: 'Vui lòng nhập họ tên đầy đủ (tối thiểu 2 ký tự).' },
+        { status: 400 }
+      );
+    }
+
+    if (!/^(0[3|5|7|8|9])[0-9]{8}$/.test(phone)) {
+      return NextResponse.json(
+        { success: false, message: 'Số điện thoại không hợp lệ (cần 10 chữ số bắt đầu bằng 03, 05, 07, 08, 09).' },
+        { status: 400 }
+      );
+    }
+
+    if (!dob || Number.isNaN(Date.parse(dob)) || new Date(dob) > new Date()) {
+      return NextResponse.json(
+        { success: false, message: 'Vui lòng chọn ngày sinh hợp lệ.' },
         { status: 400 }
       );
     }
@@ -30,6 +50,26 @@ export async function POST(request: Request) {
       );
     }
 
+    // Security Captcha verification
+    const hasGoogleKey = Boolean(process.env.RECAPTCHA_SECRET_KEY);
+    if (hasGoogleKey) {
+      const ok = await verifyGoogleRecaptcha(recaptchaToken);
+      if (!ok) {
+        return NextResponse.json(
+          { success: false, message: 'Xác minh reCAPTCHA không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.' },
+          { status: 400 }
+        );
+      }
+    } else {
+      const ok = verifyCaptchaChallenge(captchaToken, captchaAnswer);
+      if (!ok) {
+        return NextResponse.json(
+          { success: false, message: 'Mã xác minh bảo mật (Captcha) không chính xác. Vui lòng kiểm tra lại.' },
+          { status: 400 }
+        );
+      }
+    }
+
     const admin = createAdminClient();
     const { data, error } = await admin.auth.admin.createUser({
       email,
@@ -37,6 +77,8 @@ export async function POST(request: Request) {
       email_confirm: true,
       user_metadata: {
         full_name: fullName,
+        phone,
+        dob,
       },
     });
 
@@ -60,6 +102,7 @@ export async function POST(request: Request) {
           id: data.user.id,
           email,
           full_name: fullName,
+          phone,
           role: 'customer',
         },
         { onConflict: 'id' }
@@ -72,6 +115,8 @@ export async function POST(request: Request) {
         id: data.user?.id,
         email,
         name: fullName,
+        phone,
+        dob,
       },
     });
   } catch (err: any) {

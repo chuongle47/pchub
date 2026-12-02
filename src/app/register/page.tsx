@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, ArrowRight, User, Mail, Lock, Sparkles, Copy, Check, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, User, Mail, Lock, Sparkles, Copy, Check, ShieldCheck, Phone, Calendar, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/lib/store';
 import { normalizeUser } from '@/lib/auth';
@@ -15,6 +15,8 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
     fullName: '',
+    phone: '',
+    dob: '',
     email: '',
     password: '',
     confirmPassword: '',
@@ -25,6 +27,55 @@ export default function RegisterPage() {
   const [isGeneratedPass, setIsGeneratedPass] = useState(false);
   const [hasSavedPassword, setHasSavedPassword] = useState(false);
   const [copiedPass, setCopiedPass] = useState(false);
+  const [captchaQuestion, setCaptchaQuestion] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string | null>(null);
+  const [recaptchaToken, setRecaptchaToken] = useState('');
+  const recaptchaRef = useRef<HTMLDivElement | null>(null);
+
+  const loadCaptcha = async () => {
+    try {
+      const res = await fetch('/api/auth/captcha');
+      const data = await res.json();
+      if (data.success) {
+        setCaptchaQuestion(data.question);
+        setCaptchaToken(data.token);
+        setCaptchaAnswer('');
+        if (data.siteKey) {
+          setRecaptchaSiteKey(data.siteKey);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadCaptcha();
+  }, []);
+
+  useEffect(() => {
+    if (!recaptchaSiteKey || typeof window === 'undefined') return;
+    const renderWidget = () => {
+      const grecaptcha = (window as any).grecaptcha;
+      if (grecaptcha && recaptchaRef.current && recaptchaRef.current.childElementCount === 0) {
+        grecaptcha.render(recaptchaRef.current, {
+          sitekey: recaptchaSiteKey,
+          callback: (token: string) => setRecaptchaToken(token),
+          'expired-callback': () => setRecaptchaToken(''),
+        });
+      }
+    };
+    if ((window as any).grecaptcha?.render) {
+      renderWidget();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://www.google.com/recaptcha/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => setTimeout(renderWidget, 150);
+    document.body.appendChild(script);
+  }, [recaptchaSiteKey]);
 
   const handleGenerateStrongPassword = () => {
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -113,6 +164,27 @@ export default function RegisterPage() {
       return;
     }
 
+    const phoneClean = (formData.phone || '').replace(/\s+/g, '').trim();
+    if (!/^(0[3|5|7|8|9])[0-9]{8}$/.test(phoneClean)) {
+      setError('Số điện thoại không hợp lệ (cần 10 chữ số bắt đầu bằng 03, 05, 07, 08, 09)');
+      return;
+    }
+
+    if (!formData.dob || new Date(formData.dob) > new Date()) {
+      setError('Vui lòng chọn ngày sinh hợp lệ');
+      return;
+    }
+
+    if (recaptchaSiteKey && !recaptchaToken) {
+      setError('Vui lòng hoàn thành xác minh reCAPTCHA');
+      return;
+    }
+
+    if (!recaptchaSiteKey && !captchaAnswer.trim()) {
+      setError('Vui lòng nhập kết quả xác minh bảo mật');
+      return;
+    }
+
     if (!formData.password || formData.password.length < 8) {
       setError('Mật khẩu phải có tối thiểu 8 ký tự');
       return;
@@ -141,13 +213,19 @@ export default function RegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: formData.fullName.trim(),
+          phone: phoneClean,
+          dob: formData.dob,
           email: emailTrimmed,
           password: formData.password,
+          recaptchaToken,
+          captchaToken,
+          captchaAnswer: captchaAnswer.trim(),
         }),
       });
       const regData = await regRes.json();
       if (!regRes.ok || !regData.success) {
         setError(regData.message || 'Đăng ký không thành công. Vui lòng thử lại.');
+        loadCaptcha();
         return;
       }
 
@@ -161,6 +239,8 @@ export default function RegisterPage() {
           id: loginData.user.id,
           email: loginData.user.email,
           name: formData.fullName.trim(),
+          phone: phoneClean,
+          dob: formData.dob,
           role: 'customer',
         });
         if (user) {
@@ -339,6 +419,49 @@ export default function RegisterPage() {
                   borderRadius: '8px',
                   fontSize: '13.5px',
                   outline: 'none'
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Phone & Date of Birth */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ position: 'relative' }}>
+              <Phone size={18} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+              <input
+                type="tel"
+                placeholder="Số điện thoại"
+                value={formData.phone}
+                onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                required
+                style={{
+                  width: '100%',
+                  padding: '11px 14px 11px 42px',
+                  border: '1.5px solid #e2e8f0',
+                  borderRadius: '8px',
+                  fontSize: '13.5px',
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div style={{ position: 'relative' }}>
+              <Calendar size={18} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+              <input
+                type="date"
+                title="Ngày sinh"
+                value={formData.dob}
+                onChange={(e) => setFormData({...formData, dob: e.target.value})}
+                max={new Date().toISOString().split('T')[0]}
+                required
+                style={{
+                  width: '100%',
+                  padding: '11px 12px 11px 42px',
+                  border: '1.5px solid #e2e8f0',
+                  borderRadius: '8px',
+                  fontSize: '13.5px',
+                  outline: 'none',
+                  color: formData.dob ? '#0f172a' : '#64748b'
                 }}
               />
             </div>
@@ -535,6 +658,81 @@ export default function RegisterPage() {
             </div>
           )}
 
+          {/* Security Verification (reCAPTCHA) */}
+          <div style={{
+            background: '#f8fafc',
+            border: '1.5px solid #e2e8f0',
+            borderRadius: '10px',
+            padding: '12px 14px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
+                <ShieldCheck size={16} color="#16a34a" />
+                Xác minh bảo mật (reCAPTCHA)
+              </span>
+              {!recaptchaSiteKey && (
+                <button
+                  type="button"
+                  onClick={loadCaptcha}
+                  title="Đổi mã xác minh khác"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: 'none',
+                    border: 'none',
+                    color: '#2563eb',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <RefreshCw size={12} /> Làm mới
+                </button>
+              )}
+            </div>
+
+            {recaptchaSiteKey ? (
+              <div ref={recaptchaRef} />
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontFamily: 'monospace',
+                  fontWeight: 800,
+                  fontSize: '15px',
+                  letterSpacing: '1px',
+                  padding: '9px 14px',
+                  borderRadius: '8px',
+                  userSelect: 'none',
+                  flexShrink: 0
+                }}>
+                  {captchaQuestion || '...'}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Nhập kết quả"
+                  value={captchaAnswer}
+                  onChange={(e) => setCaptchaAnswer(e.target.value)}
+                  required
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '9px 12px',
+                    border: '1.5px solid #cbd5e1',
+                    borderRadius: '8px',
+                    fontSize: '13.5px',
+                    fontWeight: 600,
+                    background: '#ffffff',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
           {/* Terms */}
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', color: '#475569', cursor: 'pointer' }}>
             <input
@@ -582,8 +780,8 @@ export default function RegisterPage() {
 
         </form>
 
-        {/* Social Buttons (Hidden while OAuth is unprocessed) */}
-        {false && (
+        {/* Social Buttons */}
+        {true && (
           <>
             <div style={{
               display: 'flex',
