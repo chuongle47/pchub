@@ -50,6 +50,9 @@ import {
   CheckBuildReport,
   CompatRuleRow,
   checkBuild,
+  extractDdrType,
+  extractSocket,
+  extractWattage,
   formatReport,
 } from './compatibility';
 
@@ -57,6 +60,7 @@ export interface AdvisorContextOptions {
   currentBuildText?: string;
   compatReportText?: string;
   catalogProducts?: CatalogProduct[];
+  fullCatalogProducts?: CatalogProduct[];
   compatRules?: CompatRuleRow[];
   adminCustomPrompt?: string;
   initialCompatReport?: CheckBuildReport;
@@ -301,9 +305,12 @@ ${compatReportText}
             ? fnCallPart.functionCall.args.product_ids.map((x: any) => String(x))
             : [];
 
+          const searchCatalog = opts.fullCatalogProducts && opts.fullCatalogProducts.length > 0
+            ? opts.fullCatalogProducts
+            : catalogProducts;
           const matched = requestedIds
             .map((reqId) =>
-              catalogProducts.find(
+              searchCatalog.find(
                 (p) =>
                   String(p.id) === reqId ||
                   String(p.slug) === reqId ||
@@ -407,7 +414,10 @@ function getSmartLocalAdvisorReply(
 ): AdvisorReplyResult {
   const intent = preParsedIntent || parseUserHardwareIntent(message);
   const lowerMsg = message.toLowerCase();
-  const catalogProducts = opts?.catalogProducts || [];
+  const catalogProducts =
+    opts?.fullCatalogProducts && opts.fullCatalogProducts.length > 0
+      ? opts.fullCatalogProducts
+      : opts?.catalogProducts || [];
   const inStockCatalog = catalogProducts.filter((p) => p.stock === undefined || Number(p.stock) > 0);
   const outOfStockMatches = catalogProducts.filter((p) => p.stock !== undefined && Number(p.stock) <= 0);
 
@@ -515,79 +525,174 @@ function getSmartLocalAdvisorReply(
       intent.workload === 'ai_dev' ||
       intent.workload === 'video_editing' ||
       /3d|blender|render|aaa|4060|4070|4080|4090|ai|llm/i.test(lowerMsg);
+    const isOfficeNoDiscreteGpu =
+      (intent.workload === 'office' || /văn phòng|học tập|kế toán|excel|word|lướt web|êm ái|nhẹ nhàng/i.test(lowerMsg)) &&
+      !isHeavyGpu &&
+      budget <= 14000000 &&
+      !/\b(rtx|gtx|rx\s*\d|vga|card màn|chơi game|gaming)\b/i.test(lowerMsg);
 
-    const getSocketOf = (p: CatalogProduct | null): string | null => {
-      if (!p) return null;
-      const t = `${p.name} ${JSON.stringify(p.specs || {})}`.toUpperCase();
-      if (t.includes('LGA1851') || /CORE ULTRA|Z890|B860/.test(t)) return 'LGA1851';
-      if (t.includes('AM5') || /RYZEN\s*(7\d{3}|8\d{3}|9\d{3})|B650|X670|A620|X870/.test(t)) return 'AM5';
-      if (t.includes('AM4') || /RYZEN\s*(3\d{3}|5\d{3})|B550|A520|B450/.test(t)) return 'AM4';
-      if (t.includes('LGA1700') || /B760|Z790|H610|B660|14\d{3}|13\d{3}|12\d{3}/.test(t)) return 'LGA1700';
-      return null;
-    };
+    const mbAll = inStockCatalog.filter((p) => slotOfProduct(p) === 'mainboard' && p.price > 0);
+    const ramAll = inStockCatalog.filter((p) => slotOfProduct(p) === 'ram' && p.price > 0);
+    const ramDdrAvailable = new Set(ramAll.map((r) => extractDdrType(r)).filter(Boolean));
+    const availableMbSockets = new Set(
+      mbAll
+        .filter((mb) => {
+          const ddr = extractDdrType(mb);
+          return ddr && ramDdrAvailable.has(ddr);
+        })
+        .map((mb) => extractSocket(mb))
+        .filter(Boolean) as string[]
+    );
 
-    const isDdr5Part = (p: CatalogProduct | null): boolean => {
-      if (!p) return false;
-      const t = `${p.name} ${JSON.stringify(p.specs || {})}`.toUpperCase();
-      return t.includes('DDR5') || /\bD5\b|AM5|LGA1851|B650|X670|A620|Z890/.test(t);
-    };
-
-    const filterCandidates = (slot: string, activeCpu: CatalogProduct | null, activeMb: CatalogProduct | null) => {
-      const targetSocket = getSocketOf(activeCpu) || getSocketOf(activeMb);
-      const mbD5 = activeMb ? isDdr5Part(activeMb) : null;
+    const filterCandidates = (
+      slot: string,
+      activeCpu: CatalogProduct | null,
+      activeMb: CatalogProduct | null,
+      activeGpu?: CatalogProduct | null,
+      activeCooling?: CatalogProduct | null,
+      activeCase?: CatalogProduct | null
+    ) => {
+      const targetSocket = (activeCpu && extractSocket(activeCpu)) || (activeMb && extractSocket(activeMb)) || null;
+      const mbDdr = activeMb ? extractDdrType(activeMb) : null;
+      const cpuSpecs: Record<string, any> =
+        activeCpu && typeof activeCpu.specs === 'object' && activeCpu.specs ? activeCpu.specs : {};
+      const cpuRamSupport: string[] | null = Array.isArray(cpuSpecs.ram_support)
+        ? cpuSpecs.ram_support.map((r: any) => String(r).toUpperCase())
+        : null;
 
       return inStockCatalog
         .filter((p) => {
           if (slotOfProduct(p) !== slot || p.price <= 0) return false;
+          const sp: Record<string, any> = typeof p.specs === 'object' && p.specs ? p.specs : {};
+
           if (slot === 'cpu') {
             const n = p.name.toLowerCase();
-            if (isAmdPrefer && !n.includes('ryzen') && !n.includes('amd')) return false;
+            if (isAmdPrefer && !n.includes('ryzen') && !n.includes('amd') && !n.includes('athlon')) return false;
             if (isIntelPrefer && !n.includes('intel') && !n.includes('core')) return false;
-            if (activeMb && targetSocket && getSocketOf(p) && getSocketOf(p) !== targetSocket) return false;
+            if (isOfficeNoDiscreteGpu && sp.integrated_gpu === false) return false;
+            const sock = extractSocket(p);
+            if (!sock || !availableMbSockets.has(sock)) return false;
+            if (activeMb && targetSocket && sock !== targetSocket) return false;
           }
-          if (slot === 'mainboard' && targetSocket) {
-            const mbSock = getSocketOf(p);
-            if (mbSock && mbSock !== targetSocket) return false;
+
+          if (slot === 'mainboard') {
+            const mbSock = extractSocket(p);
+            const thisDdr = extractDdrType(p);
+            if (!mbSock || !thisDdr || !ramDdrAvailable.has(thisDdr)) return false;
+            if (targetSocket && mbSock !== targetSocket) return false;
+            if (cpuRamSupport && !cpuRamSupport.some((r) => r.includes(thisDdr))) return false;
           }
-          if (slot === 'ram' && mbD5 !== null) {
-            if (mbD5 !== isDdr5Part(p)) return false;
+
+          if (slot === 'ram') {
+            const rDdr = extractDdrType(p);
+            if (!rDdr) return false;
+            if (mbDdr && rDdr !== mbDdr) return false;
+            if (cpuRamSupport && !cpuRamSupport.some((r) => r.includes(rDdr))) return false;
           }
+
+          if (slot === 'cooling') {
+            if (targetSocket && Array.isArray(sp.supported_sockets) && sp.supported_sockets.length > 0) {
+              const supported = sp.supported_sockets.map((s: any) => String(s).toUpperCase().replace(/\s+/g, ''));
+              if (!supported.includes(targetSocket)) return false;
+            }
+            const maxCaseH = Number((activeCase?.specs as any)?.max_cooler_height_mm || 0);
+            const coolerH = Number(sp.height_mm || 0);
+            if (maxCaseH > 0 && coolerH > maxCaseH) return false;
+          }
+
+          if (slot === 'case') {
+            const mbFf = String((activeMb?.specs as any)?.form_factor || '').toUpperCase().replace(/\s+/g, '');
+            if (mbFf && Array.isArray(sp.supported_mainboards) && sp.supported_mainboards.length > 0) {
+              const boards = sp.supported_mainboards.map((b: any) => String(b).toUpperCase().replace(/\s+/g, ''));
+              const fits = boards.some(
+                (b: string) =>
+                  b === mbFf ||
+                  (mbFf === 'MATX' && b === 'MICRO-ATX') ||
+                  (mbFf === 'MICRO-ATX' && (b === 'MICRO-ATX' || b === 'MATX'))
+              );
+              if (!fits) return false;
+            }
+            const gpuLen = Number((activeGpu?.specs as any)?.length_mm || 0);
+            const maxGpuLen = Number(sp.max_gpu_length_mm || 0);
+            if (gpuLen > 0 && maxGpuLen > 0 && gpuLen > maxGpuLen) return false;
+            const coolerH = Number((activeCooling?.specs as any)?.height_mm || 0);
+            const maxCoolerH = Number(sp.max_cooler_height_mm || 0);
+            if (coolerH > 0 && maxCoolerH > 0 && coolerH > maxCoolerH) return false;
+          }
+
+          if (slot === 'storage') {
+            if (sp.type === 'HDD' && budget >= 12000000) return false;
+          }
+
           return true;
         })
         .sort((a, b) => a.price - b.price);
     };
 
-    const pickClosest = (pool: CatalogProduct[], targetPrice: number) => {
+    const pickClosest = (pool: CatalogProduct[], targetPrice: number, preferDualRam = false) => {
       if (pool.length === 0) return null;
-      return [...pool].sort((a, b) => Math.abs(a.price - targetPrice) - Math.abs(b.price - targetPrice))[0];
+      return [...pool].sort((a, b) => {
+        const diffA = Math.abs(a.price - targetPrice);
+        const diffB = Math.abs(b.price - targetPrice);
+        if (preferDualRam) {
+          const aDual = /\b2\s*X\s*\d+|DUAL/i.test(a.name) ? -250000 : 0;
+          const bDual = /\b2\s*X\s*\d+|DUAL/i.test(b.name) ? -250000 : 0;
+          return diffA + aDual - (diffB + bDual);
+        }
+        return diffA - diffB;
+      })[0];
     };
 
     // Initial ratio-based selection matched closely to budget
-    const ratios: Record<string, number> = {
-      gpu: isHeavyGpu ? 0.39 : 0.35,
-      cpu: isHeavyGpu ? 0.21 : 0.23,
-      mainboard: 0.13,
-      ram: 0.08,
-      storage: 0.07,
-      psu: 0.06,
-      case: 0.03,
-      cooling: 0.03,
-    };
+    const ratios: Record<string, number> = isOfficeNoDiscreteGpu
+      ? {
+          gpu: 0,
+          cpu: 0.34,
+          mainboard: 0.2,
+          ram: 0.14,
+          storage: 0.13,
+          psu: 0.09,
+          case: 0.06,
+          cooling: 0.04,
+        }
+      : {
+          gpu: isHeavyGpu ? 0.39 : 0.35,
+          cpu: isHeavyGpu ? 0.21 : 0.23,
+          mainboard: 0.13,
+          ram: 0.08,
+          storage: 0.07,
+          psu: 0.06,
+          case: 0.03,
+          cooling: 0.03,
+        };
 
     const cpuPool = filterCandidates('cpu', null, null);
     let cpu = pickClosest(cpuPool, budget * ratios.cpu);
 
     const mbPool = filterCandidates('mainboard', cpu, null);
     let mainboard = pickClosest(mbPool, budget * ratios.mainboard);
+    if (!mainboard && cpu) {
+      // Fallback: pick another CPU guaranteed to have a mainboard
+      for (const altCpu of cpuPool) {
+        const altMbs = filterCandidates('mainboard', altCpu, null);
+        if (altMbs.length > 0) {
+          cpu = altCpu;
+          mainboard = pickClosest(altMbs, budget * ratios.mainboard);
+          break;
+        }
+      }
+    }
 
     const ramPool = filterCandidates('ram', cpu, mainboard);
-    let ram = pickClosest(ramPool, budget * ratios.ram);
+    let ram = pickClosest(ramPool, budget * ratios.ram, true);
 
-    let gpu = pickClosest(filterCandidates('gpu', cpu, mainboard), budget * ratios.gpu);
+    let gpu = isOfficeNoDiscreteGpu
+      ? null
+      : pickClosest(filterCandidates('gpu', cpu, mainboard), budget * ratios.gpu);
     let storage = pickClosest(filterCandidates('storage', cpu, mainboard), budget * ratios.storage);
-    let psu = pickClosest(filterCandidates('psu', cpu, mainboard), budget * ratios.psu);
-    let pcCase = pickClosest(filterCandidates('case', cpu, mainboard), budget * ratios.case);
     let cooling = pickClosest(filterCandidates('cooling', cpu, mainboard), budget * ratios.cooling);
+    let pcCase = pickClosest(filterCandidates('case', cpu, mainboard, gpu, cooling), budget * ratios.case);
+    let psu = pickClosest(filterCandidates('psu', cpu, mainboard), budget * ratios.psu);
 
     const slotsState: Record<string, CatalogProduct | null> = {
       cpu,
@@ -602,6 +707,26 @@ function getSmartLocalAdvisorReply(
 
     const currentItems = () => Object.values(slotsState).filter(Boolean) as CatalogProduct[];
 
+    const ensureAdequatePsu = (preferUnderBudgetMax?: number) => {
+      const rep = checkBuild(currentItems(), opts?.compatRules);
+      const curPsu = slotsState.psu;
+      const curW = curPsu ? extractWattage(curPsu) || 0 : 0;
+      if (curW >= rep.recommendedPsu) return true;
+      const psuCandidates = filterCandidates('psu', slotsState.cpu, slotsState.mainboard).filter(
+        (p) => (extractWattage(p) || 0) >= rep.recommendedPsu
+      );
+      if (psuCandidates.length === 0) return false;
+      const bestPsu = psuCandidates[0]; // cheapest adequate PSU
+      if (preferUnderBudgetMax !== undefined) {
+        const curTotalWithoutPsu = rep.totalPrice - (curPsu?.price || 0);
+        if (curTotalWithoutPsu + bestPsu.price > preferUnderBudgetMax) return false;
+      }
+      slotsState.psu = bestPsu;
+      return true;
+    };
+
+    ensureAdequatePsu();
+
     // 1. Step down if initial build exceeds budget
     for (let iter = 0; iter < 14; iter++) {
       const rep = checkBuild(currentItems(), opts?.compatRules);
@@ -612,35 +737,58 @@ function getSmartLocalAdvisorReply(
       for (const slot of ['cooling', 'case', 'storage', 'psu', 'mainboard', 'ram', 'gpu', 'cpu']) {
         const cur = slotsState[slot];
         if (!cur) continue;
-        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter((p) => p.price < cur.price);
+        const pool = filterCandidates(
+          slot,
+          slotsState.cpu,
+          slotsState.mainboard,
+          slotsState.gpu,
+          slotsState.cooling,
+          slotsState.case
+        ).filter((p) => {
+          if (p.price >= cur.price) return false;
+          if (slot === 'psu' && (extractWattage(p) || 0) < rep.recommendedPsu) return false;
+          return true;
+        });
         if (pool.length === 0) continue;
 
-        // Pick largest price <= cur.price - min(excess, step) or next cheaper item
         const ideal = cur.price - excess;
         const candidate = [...pool].sort((a, b) => Math.abs(a.price - ideal) - Math.abs(b.price - ideal))[0];
         const prev = slotsState[slot];
+        const prevPsu = slotsState.psu;
         slotsState[slot] = candidate;
+        ensureAdequatePsu();
         const testRep = checkBuild(currentItems(), opts?.compatRules);
         if (testRep.errors.length === 0) {
           changed = true;
           break;
         }
         slotsState[slot] = prev;
+        slotsState.psu = prevPsu;
       }
       if (!changed) break;
     }
 
-    // 2. Step up if build is below 93% of budget so final price lands right near customer's budget
-    const maxShareBySlot: Record<string, number> = {
-      gpu: 0.46,
-      cpu: 0.28,
-      mainboard: 0.18,
-      ram: 0.14,
-      storage: 0.12,
-      psu: 0.11,
-      cooling: 0.1,
-      case: 0.09,
-    };
+    // 2. Step up if build is below 94% of budget so final price lands right near customer's budget
+    const maxShareBySlot: Record<string, number> = isOfficeNoDiscreteGpu
+      ? {
+          cpu: 0.42,
+          mainboard: 0.26,
+          ram: 0.18,
+          storage: 0.18,
+          psu: 0.14,
+          cooling: 0.1,
+          case: 0.1,
+        }
+      : {
+          gpu: 0.46,
+          cpu: 0.28,
+          mainboard: 0.18,
+          ram: 0.14,
+          storage: 0.12,
+          psu: 0.11,
+          cooling: 0.1,
+          case: 0.09,
+        };
 
     for (let iter = 0; iter < 18; iter++) {
       const rep = checkBuild(currentItems(), opts?.compatRules);
@@ -648,33 +796,39 @@ function getSmartLocalAdvisorReply(
       const remaining = budget - rep.totalPrice;
       let improved = false;
 
-      // Prioritize upgrading GPU -> CPU -> RAM -> Storage -> Mainboard -> PSU -> Cooling -> Case
       for (const slot of ['gpu', 'cpu', 'ram', 'storage', 'mainboard', 'psu', 'cooling', 'case']) {
         const cur = slotsState[slot];
         if (!cur) continue;
         const maxSlotPrice = budget * (maxShareBySlot[slot] || 0.2);
-        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter(
-          (p) => p.price > cur.price && p.price - cur.price <= remaining && p.price <= maxSlotPrice
-        );
+        const pool = filterCandidates(
+          slot,
+          slotsState.cpu,
+          slotsState.mainboard,
+          slotsState.gpu,
+          slotsState.cooling,
+          slotsState.case
+        ).filter((p) => p.price > cur.price && p.price - cur.price <= remaining && p.price <= maxSlotPrice);
         if (pool.length === 0) continue;
 
-        // Step smoothly toward higher tier that fits remaining budget best (pick ~halfway or highest valid step)
         const targetNext = cur.price + Math.min(remaining, Math.max(500000, remaining * 0.55));
         const candidate = [...pool].sort((a, b) => Math.abs(a.price - targetNext) - Math.abs(b.price - targetNext))[0];
 
         const prev = slotsState[slot];
+        const prevPsu = slotsState.psu;
         slotsState[slot] = candidate;
+        const psuOk = ensureAdequatePsu(budget);
         const testRep = checkBuild(currentItems(), opts?.compatRules);
-        if (testRep.errors.length === 0) {
+        if (psuOk && testRep.errors.length === 0 && testRep.totalPrice <= budget) {
           improved = true;
           break;
         }
         slotsState[slot] = prev;
+        slotsState.psu = prevPsu;
       }
       if (!improved) break;
     }
 
-    // 3. Final pass: use any leftover headroom above 88% without hard slot cap on GPU/CPU/RAM/Storage
+    // 3. Final pass: use any leftover headroom above 88%
     for (let iter = 0; iter < 8; iter++) {
       const rep = checkBuild(currentItems(), opts?.compatRules);
       if (rep.totalPrice >= budget * 0.95) break;
@@ -684,23 +838,34 @@ function getSmartLocalAdvisorReply(
       for (const slot of ['gpu', 'cpu', 'ram', 'storage', 'mainboard', 'psu']) {
         const cur = slotsState[slot];
         if (!cur) continue;
-        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter(
-          (p) => p.price > cur.price && p.price - cur.price <= remaining
-        );
+        const pool = filterCandidates(
+          slot,
+          slotsState.cpu,
+          slotsState.mainboard,
+          slotsState.gpu,
+          slotsState.cooling,
+          slotsState.case
+        ).filter((p) => p.price > cur.price && p.price - cur.price <= remaining);
         if (pool.length === 0) continue;
 
         const candidate = pool[pool.length - 1];
         const prev = slotsState[slot];
+        const prevPsu = slotsState.psu;
         slotsState[slot] = candidate;
+        const psuOk = ensureAdequatePsu(budget);
         const testRep = checkBuild(currentItems(), opts?.compatRules);
-        if (testRep.errors.length === 0) {
+        if (psuOk && testRep.errors.length === 0 && testRep.totalPrice <= budget) {
           improved = true;
           break;
         }
         slotsState[slot] = prev;
+        slotsState.psu = prevPsu;
       }
       if (!improved) break;
     }
+
+    // Final PSU guarantee pass
+    ensureAdequatePsu();
 
     const picked = ['cpu', 'mainboard', 'ram', 'gpu', 'storage', 'psu', 'case', 'cooling']
       .map((k) => slotsState[k])
@@ -1041,160 +1206,156 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
  * Intelligent local rule-based fallback if Gemini API is unreachable or offline
  */
 function generateLocalFallbackReport(components: ComponentItem[]): CompatibilityReport {
-  const cpu = components.find(c => c.key === 'cpu' || c.category?.toLowerCase().includes('cpu'));
-  const mainboard = components.find(c => c.key === 'mainboard' || c.category?.toLowerCase().includes('mainboard'));
-  const ram = components.find(c => c.key === 'ram' || c.category?.toLowerCase().includes('ram'));
-  const gpu = components.find(c => c.key === 'gpu' || c.category?.toLowerCase().includes('vga') || c.category?.toLowerCase().includes('gpu'));
-  const psu = components.find(c => c.key === 'psu' || c.category?.toLowerCase().includes('nguồn') || c.category?.toLowerCase().includes('psu'));
+  const catalogItems: CatalogProduct[] = components.map((c, idx) => ({
+    id: `builder-${idx}`,
+    name: c.name,
+    price: Number(c.price || 0),
+    category_name: c.category || c.key,
+    specs: c.specs || '',
+    slot: c.key,
+  }));
+
+  const detReport = checkBuild(catalogItems);
+  const ram = components.find((c) => c.key === 'ram' || c.category?.toLowerCase().includes('ram'));
+  const psu = components.find((c) => c.key === 'psu' || c.category?.toLowerCase().includes('nguồn') || c.category?.toLowerCase().includes('psu'));
 
   const checklist: CompatibilityChecklistItem[] = [];
-  let score = 95;
+  let score = 98;
   let status: 'COMPATIBLE' | 'WARNING' | 'INCOMPATIBLE' = 'COMPATIBLE';
 
-  // 1. Socket Check
-  if (cpu && mainboard) {
-    const isIntel = cpu.name.toLowerCase().includes('intel') || cpu.name.toLowerCase().includes('core');
-    const isAmd = cpu.name.toLowerCase().includes('amd') || cpu.name.toLowerCase().includes('ryzen');
-    const isLga1700Cpu = cpu.specs?.includes('LGA1700') || cpu.name.includes('14') || cpu.name.includes('13') || cpu.name.includes('12');
-    const isAm5Cpu = cpu.specs?.includes('AM5') || cpu.name.includes('7000') || cpu.name.includes('9000');
-    
-    const isLga1700Mb = mainboard.specs?.includes('LGA1700') || mainboard.name.includes('Z790') || mainboard.name.includes('B760');
-    const isAm5Mb = mainboard.specs?.includes('AM5') || mainboard.name.includes('X670') || mainboard.name.includes('B650');
+  const cpu = catalogItems.find((i) => i.slot === 'cpu');
+  const mainboard = catalogItems.find((i) => i.slot === 'mainboard');
+  const ramItem = catalogItems.find((i) => i.slot === 'ram');
 
-    if ((isLga1700Cpu && isAm5Mb) || (isAm5Cpu && isLga1700Mb) || (isIntel && isAm5Mb) || (isAmd && isLga1700Mb)) {
+  if (cpu && mainboard) {
+    const cpuSock = extractSocket(cpu);
+    const mbSock = extractSocket(mainboard);
+    if (cpuSock && mbSock && cpuSock !== mbSock) {
       score -= 40;
       status = 'INCOMPATIBLE';
       checklist.push({
         category: 'CPU & Bo Mạch Chủ (Socket)',
         status: 'FAIL',
-        detail: 'Phát hiện xung đột Socket: CPU và Bo mạch chủ không cùng nền tảng chân cắm (Intel LGA vs AMD AM5).'
+        detail: `Xung đột Socket: CPU dùng ${cpuSock} nhưng Mainboard dùng ${mbSock}.`,
+      });
+    } else if (cpuSock && mbSock) {
+      checklist.push({
+        category: 'CPU & Bo Mạch Chủ (Socket)',
+        status: 'PASS',
+        detail: `Socket CPU (${cpuSock}) và Bo mạch chủ (${mbSock}) đồng bộ chính xác.`,
       });
     } else {
       checklist.push({
         category: 'CPU & Bo Mạch Chủ (Socket)',
         status: 'PASS',
-        detail: 'Socket CPU và Bo mạch chủ đồng bộ chính xác, hệ thống VRM tương thích cấp nguồn ổn định.'
+        detail: 'Không phát hiện xung đột Socket giữa CPU và Bo mạch chủ.',
       });
     }
   }
 
-  // 2. RAM Check
-  if (mainboard && ram) {
-    const mbText = `${mainboard.name} ${mainboard.specs || ''}`.toUpperCase();
-    const ramText = `${ram.name} ${ram.specs || ''}`.toUpperCase();
-
-    const explicitDdr5Mb = mbText.includes('DDR5') || mbText.includes(' D5') || mbText.includes('B650') || mbText.includes('X670') || mbText.includes('A620') || mbText.includes('Z890');
-    const explicitDdr4Mb = mbText.includes('DDR4') || mbText.includes('B550') || mbText.includes('B450') || mbText.includes('A520') || mbText.includes('H510') || mbText.includes('B560');
-
-    let isDdr5Mb = explicitDdr5Mb;
-    let isDdr4Mb = explicitDdr4Mb || (!explicitDdr5Mb && !explicitDdr4Mb);
-
-    const isDdr5Ram = ramText.includes('DDR5');
-    const isDdr4Ram = ramText.includes('DDR4') || !isDdr5Ram;
-
-    if ((isDdr5Mb && isDdr4Ram) || (isDdr4Mb && isDdr5Ram)) {
+  if (mainboard && ramItem) {
+    const mbDdr = extractDdrType(mainboard);
+    const ramDdr = extractDdrType(ramItem);
+    if (mbDdr && ramDdr && mbDdr !== ramDdr) {
       score -= 30;
       if (status !== 'INCOMPATIBLE') status = 'INCOMPATIBLE';
       checklist.push({
         category: 'RAM & Bo Mạch Chủ (Chuẩn DDR)',
         status: 'FAIL',
-        detail: 'Không tương thích chuẩn RAM: Bo mạch chủ và thanh RAM không cùng thế hệ (DDR4 vs DDR5).'
+        detail: `Không tương thích chuẩn RAM: Bo mạch chủ dùng ${mbDdr} nhưng RAM là ${ramDdr}.`,
       });
     } else {
       checklist.push({
         category: 'RAM & Bo Mạch Chủ (Chuẩn DDR)',
         status: 'PASS',
-        detail: 'Chuẩn RAM và Bo mạch chủ tương thích hoàn toàn, hỗ trợ profile XMP/EXPO tăng tốc hiệu quả.'
+        detail: `Chuẩn RAM ${ramDdr || mbDdr || ''} tương thích hoàn toàn với Bo mạch chủ.`,
       });
     }
 
-    // 2b. RAM Quantity & Dual-Channel Check
-    const ramQuantity = (ram as any).quantity || 1;
-    const isItxOrH610 = mbText.includes('ITX') || mbText.includes('H610') || mbText.includes('A520') || mbText.includes('2 SLOT') || mbText.includes('2 KHE');
-    const maxSlots = isItxOrH610 ? 2 : 4;
-    const maxRamCapacityGb = isDdr5Mb ? (isItxOrH610 ? 96 : 192) : (isItxOrH610 ? 64 : 128);
-
-    if (ramQuantity === 1) {
-      score -= 5;
+    const ramQuantity = (ram as any)?.quantity || 1;
+    const isDualKit = ramQuantity >= 2 || /\b2\s*X\s*\d+/i.test(ramItem.name);
+    if (!isDualKit) {
+      score -= 4;
       if (status === 'COMPATIBLE') status = 'WARNING';
       checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Số Thanh & Kênh Đôi)',
+        category: 'RAM & Bo Mạch Chủ (Kênh Đôi)',
         status: 'WARN',
-        detail: `Đang chọn 1 thanh RAM (Single Channel). Bo mạch chủ hỗ trợ ${maxSlots} khe RAM (Tối đa ${maxRamCapacityGb}GB). Khuyên dùng mua 2 thanh đồng bộ cắm khe A2-B2 để kích hoạt Dual-Channel tăng 35% băng thông!`
+        detail: 'Đang chọn 1 thanh RAM đơn (Single-Channel). Nếu nhu cầu cần băng thông cao, ưu tiên kit 2 thanh Dual-Channel.',
       });
-    } else if (ramQuantity === 2) {
+    } else {
       checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Số Thanh & Kênh Đôi)',
+        category: 'RAM & Bo Mạch Chủ (Kênh Đôi)',
         status: 'PASS',
-        detail: `Đã chọn 2 thanh RAM chạy Dual-Channel tối ưu. Bo mạch chủ có ${maxSlots} khe (Max ${maxRamCapacityGb}GB), còn trống ${maxSlots - 2} khe cho nhu cầu nâng cấp sau này.`
+        detail: 'RAM chạy kênh đôi Dual-Channel tối ưu hiệu năng đa nhiệm.',
       });
-    } else if (ramQuantity === 4) {
-      if (isDdr5Mb) {
-        checklist.push({
-          category: 'RAM & Bo Mạch Chủ (Số Thanh & Kênh Đôi)',
-          status: 'WARN',
-          detail: `Cắm kín 4/4 khe RAM DDR5 (Max ${maxRamCapacityGb}GB). Lưu ý: Việc cắm 4 thanh DDR5 có thể làm giảm xung XMP/EXPO xuống ~4800MHz do giới hạn bộ điều khiển RAM IMC của CPU.`
-        });
-      } else {
-        checklist.push({
-          category: 'RAM & Bo Mạch Chủ (Số Thanh & Kênh Đôi)',
-          status: 'PASS',
-          detail: `Cắm 4/4 khe RAM DDR4 (Max ${maxRamCapacityGb}GB) khai thác tối đa khả năng lưu trữ bộ nhớ của Bo mạch chủ.`
-        });
-      }
     }
   }
 
-  // 3. Wattage calculation
-  const totalTdp = components.reduce((sum, c) => sum + (c.tdp || 0), 0) + 120;
-  const recommendedPsu = Math.max(650, Math.ceil((totalTdp + 150) / 50) * 50);
-
-  let psuWatts = 750;
-  if (psu) {
-    const match = psu.name.match(/(\d{3,4})\s*W/i) || (psu.specs || '').match(/(\d{3,4})\s*W/i);
-    if (match) psuWatts = parseInt(match[1], 10);
+  for (const errMsg of detReport.errors) {
+    if (!errMsg.includes('Socket') && !errMsg.includes('chuẩn RAM')) {
+      score -= 20;
+      status = 'INCOMPATIBLE';
+      checklist.push({
+        category: 'Kiểm Tra Kích Thước & Nguồn',
+        status: 'FAIL',
+        detail: errMsg,
+      });
+    }
   }
 
-  if (psu && psuWatts < recommendedPsu - 50) {
-    score -= 15;
+  const totalTdp = detReport.estimatedWattage;
+  const recommendedPsu = detReport.recommendedPsu;
+  const psuItem = catalogItems.find((i) => i.slot === 'psu');
+  const psuWatts = (psuItem && extractWattage(psuItem)) || (psu ? 750 : recommendedPsu);
+
+  if (psuItem && psuWatts < totalTdp + 50) {
+    score -= 25;
+    status = 'INCOMPATIBLE';
+    checklist.push({
+      category: 'Nguồn (PSU) & Công Suất Tải',
+      status: 'FAIL',
+      detail: `Nguồn PSU ${psuWatts}W không đủ tải an toàn cho hệ thống ~${totalTdp}W (khuyến nghị >= ${recommendedPsu}W).`,
+    });
+  } else if (psuItem && psuWatts < recommendedPsu) {
+    score -= 10;
     if (status === 'COMPATIBLE') status = 'WARNING';
     checklist.push({
       category: 'Nguồn (PSU) & Công Suất Tải',
       status: 'WARN',
-      detail: `Công suất nguồn ${psuWatts}W hơi sát tải so với tổng công suất đề xuất ${recommendedPsu}W.`
+      detail: `Công suất nguồn ${psuWatts}W hơi sát tải so với mức khuyến nghị dự phòng ${recommendedPsu}W.`,
     });
-  } else {
+  } else if (psuItem) {
     checklist.push({
       category: 'Nguồn (PSU) & Công Suất Tải',
       status: 'PASS',
-      detail: `Công suất nguồn ${psuWatts}W đáp ứng xuất sắc cho hệ thống với độ dự phòng an toàn 25%.`
+      detail: `Công suất nguồn ${psuWatts}W đáp ứng dư tải cho công suất ước tính ~${totalTdp}W.`,
     });
   }
 
   return {
     compatibilityScore: Math.max(20, Math.min(100, score)),
     status,
-    summary: status === 'COMPATIBLE' 
-      ? 'Cấu hình hoàn toàn đồng bộ và tối ưu tốt theo các tiêu chuẩn phần cứng PCHub.'
-      : 'Phát hiện một số điểm cần lưu ý về socket hoặc chuẩn giao tiếp giữa các linh kiện.',
+    summary:
+      status === 'COMPATIBLE'
+        ? 'Cấu hình đồng bộ hoàn toàn theo tiêu chuẩn phần cứng PCHub.'
+        : status === 'WARNING'
+        ? 'Cấu hình tương thích, có một số khuyến nghị tối ưu thêm.'
+        : 'Phát hiện lỗi không tương thích phần cứng cần điều chỉnh lại.',
     checklist,
     bottleneck: {
-      level: 'Rất Thấp',
-      description: 'Sự phân bổ sức mạnh giữa CPU và Card đồ họa hài hòa, không gây thắt cổ chai hiệu năng.'
+      level: 'Thấp',
+      description: 'Cấu hình cân đối giữa CPU và GPU cho tác vụ mục tiêu.',
     },
     estimatedWattage: {
       peakTdp: totalTdp,
-      recommendedPsu
+      recommendedPsu,
     },
-    strengths: [
-      'Linh kiện chính hãng được thiết kế trên tiến trình mới tiết kiệm điện năng.',
-      'Băng thông bộ nhớ và đường truyền PCIe tốc độ cao tối ưu truyền tải dữ liệu.'
-    ],
+    strengths: detReport.passed.length > 0 ? detReport.passed : ['Linh kiện chính hãng đồng bộ chuẩn kỹ thuật.'],
     recommendations: [
-      'Nên lắp RAM ở khe A2 - B2 (khe 2 và 4 từ CPU sang) để kích hoạt chuẩn Dual-Channel tối ưu nhất.',
-      'Kích hoạt tính năng XMP / EXPO trong giao diện BIOS để RAM chạy đúng mức xung công bố.'
+      'Bật XMP / EXPO trong BIOS để RAM chạy đúng xung nhịp công bố.',
+      'Kiểm tra luồng gió Case trước khi lắp đặt hoàn chỉnh.',
     ],
     analyzedAt: new Date().toISOString(),
-    modelUsed: 'local-fallback'
+    modelUsed: 'local-fallback',
   };
 }

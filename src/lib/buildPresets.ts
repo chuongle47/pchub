@@ -1005,9 +1005,9 @@ export function detectCpuPlatform(cpuNameOrSpecs: string): HardwarePlatform {
   
   // 1. LGA1851 (Intel Core Ultra Series 2 / Arrow Lake)
   if (
-    str.includes('lga1851') || str.includes('lga 1851') || str.includes('ultra 9') || 
-    str.includes('ultra 7') || str.includes('ultra 5') || str.includes('285k') || 
-    str.includes('265k') || str.includes('245k')
+    str.includes('lga1851') || str.includes('lga 1851') || str.includes('core ultra') ||
+    str.includes('ultra 9') || str.includes('ultra 7') || str.includes('ultra 5') ||
+    /\b(285k|265k|245k|235)\b/.test(str)
   ) {
     return 'INTEL_LGA1851';
   }
@@ -1056,18 +1056,14 @@ export function detectCpuPlatform(cpuNameOrSpecs: string): HardwarePlatform {
     return 'AMD_AM5';
   }
 
-  // 6. AMD AM4 (Ryzen 1000-5000: 5600, 5700, 5800, 5900, 5950, 3600, 5500, 2600, 1600)
+  // 6. AMD AM4 (Ryzen 1000-5000, Athlon 3000G)
   if (
-    str.includes('am4') || str.includes('5600') || str.includes('5700') || 
-    str.includes('5800') || str.includes('5900') || str.includes('5500') || 
-    str.includes('3600') || str.includes('3200g') || str.includes('3400g')
+    str.includes('am4') || str.includes('athlon') || str.includes('3000g') ||
+    str.includes('5600') || str.includes('5700') || str.includes('5800') ||
+    str.includes('5900') || str.includes('5500') || str.includes('3600') ||
+    str.includes('3200g') || str.includes('3400g')
   ) {
     return 'AMD_AM4';
-  }
-
-  // Generic Intel fallback
-  if (str.includes('intel') || str.includes('i3') || str.includes('i5') || str.includes('i7') || str.includes('i9')) {
-    return 'INTEL_LGA1700';
   }
 
   return 'UNKNOWN';
@@ -1124,8 +1120,8 @@ export function reconcileBuildComponents(
   const cpu = result.cpu;
   const mb = result.mainboard;
 
-  const cpuStr = cpu ? `${cpu.name} ${cpu.specs || ''}` : '';
-  const mbStr = mb ? `${mb.name} ${mb.specs || ''}` : '';
+  const cpuStr = cpu ? `${cpu.name} ${cpu.specs || ''} ${cpu.socket || ''}` : '';
+  const mbStr = mb ? `${mb.name} ${mb.specs || ''} ${mb.socket || ''}` : '';
 
   const cpuPlatform = detectCpuPlatform(cpuStr);
   const mbPlatform = detectMainboardPlatform(mbStr);
@@ -1143,8 +1139,8 @@ export function reconcileBuildComponents(
     });
   };
 
-  // 1. CPU & Mainboard Socket Reconciliation
-  if (cpuPlatform !== 'UNKNOWN' && (mbPlatform === 'UNKNOWN' || cpuPlatform !== mbPlatform)) {
+  // 1. CPU & Mainboard Socket Reconciliation (ONLY override if both are known and genuinely mismatch, or one slot is completely missing)
+  if (cpuPlatform !== 'UNKNOWN' && mbPlatform !== 'UNKNOWN' && cpuPlatform !== mbPlatform) {
     if (cpuPlatform === 'INTEL_LGA1700') {
       const realMb = findRealProduct(['mainboard', 'bo mạch'], p => {
         const pStr = `${p.name} ${JSON.stringify(p.specs || {})}`.toLowerCase();
@@ -1298,17 +1294,20 @@ export function reconcileBuildComponents(
   const activeMb = result.mainboard;
   const activeRam = result.ram;
 
-  const activeMbStr = activeMb ? `${activeMb.name} ${activeMb.specs || ''}`.toLowerCase() : '';
-  const activeRamStr = activeRam ? `${activeRam.name} ${activeRam.specs || ''}`.toLowerCase() : '';
+  const activeMbStr = activeMb ? `${activeMb.name} ${activeMb.specs || ''} ${activeMb.ramType || ''}`.toLowerCase() : '';
+  const activeRamStr = activeRam ? `${activeRam.name} ${activeRam.specs || ''} ${activeRam.ramType || ''}`.toLowerCase() : '';
 
-  const mbIsDdr5 = activeMbStr.includes('ddr5') || activeMbStr.includes('d5') ||
+  const mbIsDdr5 = activeMbStr.includes('ddr5') || /\bd5\b/.test(activeMbStr) ||
     activeMbStr.includes('b650') || activeMbStr.includes('x670') || activeMbStr.includes('am5') ||
-    activeMbStr.includes('z790') || activeMbStr.includes('z890') || activeMbStr.includes('b860') ||
-    activeMbStr.includes('x870') || activeMbStr.includes('b850') ||
-    (activeMbStr.includes('b760') && !activeMbStr.includes('d4') && !activeMbStr.includes('ddr4'));
+    activeMbStr.includes('z890') || activeMbStr.includes('b860') ||
+    activeMbStr.includes('x870') || activeMbStr.includes('b850');
+  const mbIsDdr4 = activeMbStr.includes('ddr4') || /\bd4\b/.test(activeMbStr) ||
+    activeMbStr.includes('b550') || activeMbStr.includes('b450') || activeMbStr.includes('a520') || activeMbStr.includes('am4') ||
+    activeMbStr.includes('h510') || activeMbStr.includes('b560');
   const ramIsDdr5 = activeRamStr.includes('ddr5');
+  const ramIsDdr4 = activeRamStr.includes('ddr4');
 
-  if (mbIsDdr5 && !ramIsDdr5) {
+  if (mbIsDdr5 && !mbIsDdr4 && ramIsDdr4) {
     const realDdr5Ram = findRealProduct(['ram'], p => (p.name || '').toLowerCase().includes('ddr5'));
     result.ram = realDdr5Ram ? {
       key: 'ram',
@@ -1329,7 +1328,7 @@ export function reconcileBuildComponents(
       image: '/images/ram-rgb.jpg',
       slug: 'corsair-vengeance-32gb-d5',
     };
-  } else if (!mbIsDdr5 && ramIsDdr5) {
+  } else if (mbIsDdr4 && !mbIsDdr5 && ramIsDdr5) {
     const realDdr4Ram = findRealProduct(['ram'], p => (p.name || '').toLowerCase().includes('ddr4'));
     result.ram = realDdr4Ram ? {
       key: 'ram',

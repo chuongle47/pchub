@@ -8,15 +8,21 @@ import {
   CatalogProduct,
   CompatRuleRow,
   checkBuild,
+  extractDdrType,
+  extractSocket,
+  extractTdp,
+  extractWattage,
   filterCatalogForCurrentBuild,
   formatCatalogForPrompt,
   formatCurrentBuild,
   formatReport,
+  formatSpecsSummary,
 } from '@/lib/compatibility';
 
 export const dynamic = 'force-dynamic';
 
 function mapRecommendedProduct(p: any) {
+  const slot = getSlotBucketKey(p);
   return {
     id: String(p.id),
     name: p.name,
@@ -33,6 +39,12 @@ function mapRecommendedProduct(p: any) {
     category_name: p.category_name || 'Linh kiện',
     category_slug: p.category_slug,
     brand_name: p.brand_name || 'Chính hãng',
+    specs: p.specs || {},
+    specs_summary: formatSpecsSummary(p),
+    socket: extractSocket(p),
+    ram_type: extractDdrType(p),
+    wattage: extractWattage(p),
+    tdp: extractTdp(p, slot),
   };
 }
 
@@ -356,6 +368,7 @@ export async function POST(request: NextRequest) {
       currentBuildText,
       compatReportText,
       catalogProducts: promptCatalogProducts,
+      fullCatalogProducts: compatibleCatalog,
       compatRules,
       adminCustomPrompt,
       initialCompatReport,

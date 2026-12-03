@@ -54,7 +54,7 @@ function getSpecText(p: CatalogProduct): string {
   return `${p.name || ''} ${specStr}`.toUpperCase();
 }
 
-function detectSlot(p: CatalogProduct): string {
+export function detectSlot(p: CatalogProduct): string {
   if (p.slot) return p.slot.toLowerCase();
   const cat = `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
   const n = (p.name || '').toLowerCase();
@@ -69,10 +69,10 @@ function detectSlot(p: CatalogProduct): string {
   if (cat.includes('cooling') || cat.includes('tản')) return 'cooling';
   if (cat.includes('monitor') || cat.includes('màn hình')) return 'monitor';
 
-  if (n.includes('intel core') || n.includes('ryzen')) return 'cpu';
-  if (n.includes('mainboard') || /\b(z790|b760|h610|z890|b650|x670|x870|a620|b550|a520)\b/.test(n)) return 'mainboard';
+  if (n.includes('intel core') || n.includes('ryzen') || n.includes('athlon')) return 'cpu';
+  if (n.includes('mainboard') || /\b(z790|b760|h610|z890|b860|b650|x670|x870|a620|b550|b450|a520|h510)\b/.test(n)) return 'mainboard';
   if (n.includes('ram') || n.includes('ddr4') || n.includes('ddr5')) return 'ram';
-  if (n.includes('rtx') || n.includes('gtx') || n.includes('radeon') || n.includes('rx ')) return 'gpu';
+  if (n.includes('rtx') || n.includes('gtx') || n.includes('radeon') || /\brx\s*\d/.test(n)) return 'gpu';
   if (n.includes('ssd') || n.includes('nvme') || n.includes('hdd')) return 'storage';
   if (n.includes('nguồn') || /\bpsu\b/.test(n)) return 'psu';
   if (n.includes('case') || n.includes('vỏ máy')) return 'case';
@@ -80,34 +80,37 @@ function detectSlot(p: CatalogProduct): string {
   return 'other';
 }
 
-function extractSocket(p: CatalogProduct): string | null {
+export function extractSocket(p: CatalogProduct): string | null {
   const s = normalizeSpecsObj(p.specs);
   if (s.socket) return String(s.socket).toUpperCase().replace(/\s+/g, '');
 
   const txt = getSpecText(p);
-  if (txt.includes('LGA1851')) return 'LGA1851';
-  if (txt.includes('LGA1700')) return 'LGA1700';
-  if (txt.includes('LGA1200')) return 'LGA1200';
+  if (txt.includes('LGA1851') || txt.includes('LGA 1851')) return 'LGA1851';
+  if (txt.includes('LGA1700') || txt.includes('LGA 1700')) return 'LGA1700';
+  if (txt.includes('LGA1200') || txt.includes('LGA 1200')) return 'LGA1200';
+  if (txt.includes('LGA1151') || txt.includes('LGA 1151')) return 'LGA1151';
   if (txt.includes('AM5')) return 'AM5';
   if (txt.includes('AM4')) return 'AM4';
 
   const slot = detectSlot(p);
   if (slot === 'cpu') {
-    if (/\bCORE ULTRA\b/.test(txt)) return 'LGA1851';
-    if (/\b(14\d{3}|13\d{3}|12\d{3})/.test(txt) && txt.includes('INTEL')) return 'LGA1700';
-    if (/\bRYZEN\s*(7\d{3}|8\d{3}|9\d{3})/.test(txt)) return 'AM5';
-    if (/\bRYZEN\s*(3\d{3}|5\d{3})/.test(txt)) return 'AM4';
+    if (/\bCORE ULTRA\b|\b(?:245|265|285|235)[KF]?\b/.test(txt)) return 'LGA1851';
+    if (/\b(?:I[3579][- ]?(?:14|13|12)\d{3}[A-Z]*)\b/.test(txt) || (txt.includes('INTEL') && /\b(?:14\d{3}|13\d{3}|12\d{3})[A-Z]*\b/.test(txt))) return 'LGA1700';
+    if (/\b(?:I[3579][- ]?(?:11|10)\d{3}[A-Z]*)\b/.test(txt)) return 'LGA1200';
+    if (/\bRYZEN\s*[3579]?\s*(?:7\d{3}|8\d{3}|9\d{3})/.test(txt)) return 'AM5';
+    if (/\b(?:RYZEN\s*[3579]?\s*(?:1\d{3}|2\d{3}|3\d{3}|4\d{3}|5\d{3})|ATHLON\s*3000G)\b/.test(txt)) return 'AM4';
   }
   if (slot === 'mainboard') {
     if (/\b(Z890|B860)\b/.test(txt)) return 'LGA1851';
     if (/\b(Z790|B760|H610|Z690|B660)\b/.test(txt)) return 'LGA1700';
+    if (/\b(Z590|B560|H510|Z490|B460|H410)\b/.test(txt)) return 'LGA1200';
     if (/\b(X870|X670|B650|A620|B850)\b/.test(txt)) return 'AM5';
-    if (/\b(X570|B550|A520|B450)\b/.test(txt)) return 'AM4';
+    if (/\b(X570|B550|A520|B450|A320)\b/.test(txt)) return 'AM4';
   }
   return null;
 }
 
-function extractDdrType(p: CatalogProduct): 'DDR4' | 'DDR5' | null {
+export function extractDdrType(p: CatalogProduct): 'DDR4' | 'DDR5' | null {
   const s = normalizeSpecsObj(p.specs);
   const raw = String(s.ram_type || s.memory_type || s.ddr || '').toUpperCase();
   if (raw.includes('DDR5')) return 'DDR5';
@@ -121,29 +124,34 @@ function extractDdrType(p: CatalogProduct): 'DDR4' | 'DDR5' | null {
   if (slot === 'mainboard') {
     const sock = extractSocket(p);
     if (sock === 'AM5' || sock === 'LGA1851') return 'DDR5';
-    if (sock === 'AM4') return 'DDR4';
+    if (sock === 'AM4' || sock === 'LGA1200' || sock === 'LGA1151') return 'DDR4';
   }
   return null;
 }
 
-function extractWattage(p: CatalogProduct): number | null {
+export function extractWattage(p: CatalogProduct): number | null {
   const s = normalizeSpecsObj(p.specs);
   const w = Number(s.wattage || s.power_w || s.psu_wattage || 0);
   if (w > 0) return w;
-  const match = getSpecText(p).match(/(\d{3,4})\s*W\b/);
-  return match ? parseInt(match[1], 10) : null;
+  const match = getSpecText(p).match(/(\d{3,4})\s*W?\b/) && getSpecText(p).match(/(\d{3,4})\s*W\b/);
+  if (match) return parseInt(match[1], 10);
+  if (detectSlot(p) === 'psu') {
+    const numMatch = (p.name || '').match(/\b(450|500|550|600|650|700|750|800|850|1000|1200|1300|1500|1600)\b/);
+    if (numMatch) return parseInt(numMatch[1], 10);
+  }
+  return null;
 }
 
-function extractTdp(p: CatalogProduct, slot: string): number {
+export function extractTdp(p: CatalogProduct, slot: string): number {
   const s = normalizeSpecsObj(p.specs);
-  const explicit = Number(s.tdp || s.tdp_w || s.power_draw || 0);
+  const explicit = Number(s.tdp_watt || s.tdp || s.tdp_w || s.power_draw || 0);
   if (explicit > 0) return explicit;
   if (slot === 'cpu') {
     const txt = getSpecText(p);
-    if (/I9|R9|7950|9950|14900/.test(txt)) return 210;
-    if (/I7|R7|7800|9700|14700/.test(txt)) return 165;
-    if (/I5|R5|7600|7500|14600|14400|13400|12400/.test(txt)) return 110;
-    return 95;
+    if (/I9|R9|7950|9950|14900|285K/.test(txt)) return 210;
+    if (/I7|R7|7800|9700|14700|265K/.test(txt)) return 165;
+    if (/I5|R5|7600|7500|14600|14400|13400|12400|245K|235/.test(txt)) return 110;
+    return 65;
   }
   if (slot === 'gpu') {
     const txt = getSpecText(p);
@@ -160,6 +168,51 @@ function extractTdp(p: CatalogProduct, slot: string): number {
   if (slot === 'storage') return 10;
   if (slot === 'cooling') return 15;
   return 10;
+}
+
+export function formatSpecsSummary(p: CatalogProduct): string {
+  if (typeof p.specs === 'string' && p.specs.trim()) return p.specs.trim();
+  const s = normalizeSpecsObj(p.specs);
+  const slot = detectSlot(p);
+  const parts: string[] = [];
+  const sock = extractSocket(p);
+  const ddr = extractDdrType(p);
+
+  if (slot === 'cpu') {
+    if (sock) parts.push(`Socket ${sock}`);
+    if (Array.isArray(s.ram_support) && s.ram_support.length > 0) parts.push(s.ram_support.join('/'));
+    const tdp = extractTdp(p, 'cpu');
+    if (tdp > 0) parts.push(`${tdp}W TDP`);
+  } else if (slot === 'mainboard') {
+    if (sock) parts.push(`Socket ${sock}`);
+    if (ddr) parts.push(ddr);
+    if (s.form_factor) parts.push(String(s.form_factor));
+  } else if (slot === 'ram') {
+    if (ddr) parts.push(ddr);
+    if (s.kit) parts.push(String(s.kit));
+    if (s.bus_speed_mhz) parts.push(`${s.bus_speed_mhz}MHz`);
+  } else if (slot === 'gpu') {
+    if (s.vram_gb) parts.push(`${s.vram_gb}GB VRAM`);
+    const tdp = extractTdp(p, 'gpu');
+    if (tdp > 0) parts.push(`${tdp}W TDP`);
+    if (s.length_mm) parts.push(`${s.length_mm}mm`);
+  } else if (slot === 'psu') {
+    const w = extractWattage(p);
+    if (w) parts.push(`${w}W`);
+    if (s.efficiency_rating) parts.push(String(s.efficiency_rating).replace(/_/g, ' '));
+  } else if (slot === 'storage') {
+    if (s.type) parts.push(String(s.type).replace(/_/g, ' '));
+    if (s.capacity_gb) parts.push(s.capacity_gb >= 1000 ? `${s.capacity_gb / 1000}TB` : `${s.capacity_gb}GB`);
+  } else if (slot === 'case') {
+    if (Array.isArray(s.supported_mainboards)) parts.push(s.supported_mainboards.join('/'));
+    if (s.max_gpu_length_mm) parts.push(`VGA max ${s.max_gpu_length_mm}mm`);
+  } else if (slot === 'cooling') {
+    if (Array.isArray(s.supported_sockets)) parts.push(s.supported_sockets.join('/'));
+    if (s.radiator_size_mm) parts.push(`Rad ${s.radiator_size_mm}mm`);
+    else if (s.height_mm) parts.push(`Cao ${s.height_mm}mm`);
+  }
+
+  return parts.length > 0 ? parts.join(' | ') : (p.category_name || 'Chính hãng');
 }
 
 export function checkBuild(
@@ -206,9 +259,9 @@ export function checkBuild(
   const storage = bySlot.storage?.[0];
 
   // 1. CPU <-> Mainboard Socket check
+  const cpuSocket = cpu ? extractSocket(cpu) : null;
+  const mbSocket = mainboard ? extractSocket(mainboard) : null;
   if (cpu && mainboard) {
-    const cpuSocket = extractSocket(cpu);
-    const mbSocket = extractSocket(mainboard);
     if (!cpuSocket || !mbSocket) {
       insufficientData.push('Chưa đủ thông số Socket của CPU hoặc Mainboard để xác nhận chân cắm.');
     } else if (cpuSocket !== mbSocket) {
@@ -218,16 +271,25 @@ export function checkBuild(
     }
   }
 
-  // 2. Mainboard <-> RAM DDR check
+  // 2. Mainboard <-> RAM DDR check + CPU ram_support check
+  const mbDdr = mainboard ? extractDdrType(mainboard) : null;
+  const ramDdr = ram ? extractDdrType(ram) : null;
   if (mainboard && ram) {
-    const mbDdr = extractDdrType(mainboard);
-    const ramDdr = extractDdrType(ram);
     if (!mbDdr || !ramDdr) {
       insufficientData.push('Chưa đủ thông số chuẩn RAM (DDR4/DDR5) giữa Mainboard và RAM.');
     } else if (mbDdr !== ramDdr) {
       errors.push(`Không tương thích chuẩn RAM: Mainboard hỗ trợ ${mbDdr} nhưng RAM là ${ramDdr}.`);
     } else {
       passed.push(`Chuẩn RAM ${ramDdr} tương thích với Mainboard.`);
+    }
+  }
+  if (cpu && ram && ramDdr) {
+    const cpuRamSupport = normalizeSpecsObj(cpu.specs).ram_support;
+    if (Array.isArray(cpuRamSupport) && cpuRamSupport.length > 0) {
+      const supported = cpuRamSupport.map((r: any) => String(r).toUpperCase());
+      if (!supported.some((r: string) => r.includes(ramDdr))) {
+        errors.push(`CPU (${cpu.name}) chỉ hỗ trợ ${supported.join('/')}, không tương thích RAM ${ramDdr}.`);
+      }
     }
   }
 
@@ -243,7 +305,8 @@ export function checkBuild(
   // 4. Wattage & PSU check
   const estimatedWattage =
     validItems.reduce((sum, item) => sum + extractTdp(item, detectSlot(item)), 0) + 45;
-  const recommendedPsu = Math.max(500, Math.ceil((estimatedWattage * 1.35) / 50) * 50);
+  const gpuRecPsu = gpu ? Number(normalizeSpecsObj(gpu.specs).recommended_psu_watt || 0) : 0;
+  const recommendedPsu = Math.max(500, Math.ceil((estimatedWattage * 1.35) / 50) * 50, gpuRecPsu);
 
   if (psu) {
     const psuW = extractWattage(psu);
@@ -258,7 +321,38 @@ export function checkBuild(
     }
   }
 
-  // 5. Case / GPU length / Cooler height dimensional checks
+  // 5. Case Form Factor, Cooling Socket, GPU length & Cooler height checks
+  if (mainboard && pcCase) {
+    const mbFf = String(normalizeSpecsObj(mainboard.specs).form_factor || '').toUpperCase().replace(/\s+/g, '');
+    const supportedBoards = normalizeSpecsObj(pcCase.specs).supported_mainboards;
+    if (mbFf && Array.isArray(supportedBoards) && supportedBoards.length > 0) {
+      const normalized = supportedBoards.map((b: any) => String(b).toUpperCase().replace(/\s+/g, ''));
+      const fits = normalized.some(
+        (b: string) =>
+          b === mbFf ||
+          (mbFf === 'MATX' && b === 'MICRO-ATX') ||
+          (mbFf === 'MICRO-ATX' && (b === 'MICRO-ATX' || b === 'MATX'))
+      );
+      if (!fits) {
+        errors.push(`Vỏ Case chỉ hỗ trợ Mainboard ${supportedBoards.join('/')}, không lắp vừa chuẩn ${normalizeSpecsObj(mainboard.specs).form_factor}.`);
+      } else {
+        passed.push(`Vỏ Case hỗ trợ chuẩn Mainboard ${normalizeSpecsObj(mainboard.specs).form_factor}.`);
+      }
+    }
+  }
+
+  if (cpu && cooling) {
+    const coolerSockets = normalizeSpecsObj(cooling.specs).supported_sockets;
+    if (cpuSocket && Array.isArray(coolerSockets) && coolerSockets.length > 0) {
+      const normalizedSockets = coolerSockets.map((s: any) => String(s).toUpperCase().replace(/\s+/g, ''));
+      if (!normalizedSockets.includes(cpuSocket)) {
+        errors.push(`Tản nhiệt (${cooling.name}) chỉ hỗ trợ socket ${coolerSockets.join('/')}, không gắn được CPU ${cpuSocket}.`);
+      } else {
+        passed.push(`Tản nhiệt hỗ trợ ngàm socket ${cpuSocket}.`);
+      }
+    }
+  }
+
   if (gpu && pcCase) {
     const gpuLen = Number(normalizeSpecsObj(gpu.specs).length_mm || 0);
     const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
@@ -274,13 +368,22 @@ export function checkBuild(
   }
 
   if (cooling && pcCase) {
-    const coolerH = Number(normalizeSpecsObj(cooling.specs).height_mm || 0);
+    const coolerSpecs = normalizeSpecsObj(cooling.specs);
+    const coolerH = Number(coolerSpecs.height_mm || 0);
+    const radSize = Number(coolerSpecs.radiator_size_mm || 0);
     const maxCoolerH = Number(normalizeSpecsObj(pcCase.specs).max_cooler_height_mm || 0);
     if (coolerH > 0 && maxCoolerH > 0) {
       if (coolerH > maxCoolerH) {
         errors.push(`Chiều cao tản nhiệt (${coolerH}mm) vượt quá giới hạn của Case (${maxCoolerH}mm).`);
       } else {
         passed.push(`Chiều cao tản nhiệt (${coolerH}mm) lắp vừa vỏ Case (tối đa ${maxCoolerH}mm).`);
+      }
+    } else if (radSize > 0) {
+      const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
+      if (radSize >= 360 && maxGpuLen > 0 && maxGpuLen < 350) {
+        warnings.push(`Tản nhiệt nước AIO ${radSize}mm cần Case khoang rộng (nên kiểm tra hỗ trợ radiator ${radSize}mm trên vỏ Case).`);
+      } else {
+        passed.push(`Tản nhiệt nước AIO ${radSize}mm phù hợp không gian lắp đặt tiêu chuẩn của Case.`);
       }
     } else {
       insufficientData.push('Chưa đủ thông số kích thước tản nhiệt / hỗ trợ radiator của vỏ Case.');

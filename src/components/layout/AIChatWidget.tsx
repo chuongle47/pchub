@@ -139,6 +139,12 @@ type RecommendedProduct = {
   category_name?: string;
   category_slug?: string;
   brand_name?: string;
+  specs?: Record<string, any> | string;
+  specs_summary?: string;
+  socket?: string | null;
+  ram_type?: 'DDR4' | 'DDR5' | null;
+  wattage?: number | null;
+  tdp?: number;
 };
 
 type CompatSummary = {
@@ -405,19 +411,34 @@ export default function AIChatWidget() {
 
   const handleApplyBuild = (text: string, products?: RecommendedProduct[]) => {
     const textComponents = extractBuildComponentsFromText(text);
-    const componentsMap: Record<string, any> = { ...textComponents };
+    const componentsMap: Record<string, any> = {};
+
+    // Prioritize real verified catalog products returned by /api/ai/chat (preserve full hardware specs!)
+    const hasVerifiedCatalogBuild = Boolean(products && products.length >= 4);
 
     if (products && products.length > 0) {
       products.forEach((p) => {
         const slotKey = mapSlotFromText(`${p.category_slug || ''} ${p.category_name || ''} ${p.name}`);
-        if (slotKey && (!componentsMap[slotKey] || componentsMap[slotKey].id?.startsWith('ai-parsed-'))) {
+        if (slotKey && !componentsMap[slotKey]) {
+          const specParts: string[] = [];
+          if (p.specs_summary) {
+            specParts.push(p.specs_summary);
+          } else {
+            if (p.socket) specParts.push(`Socket ${p.socket}`);
+            if (p.ram_type) specParts.push(p.ram_type);
+            if (p.wattage) specParts.push(`${p.wattage}W`);
+          }
           componentsMap[slotKey] = {
             key: slotKey,
             id: p.id,
             name: p.name,
             price: Number(p.price) || 0,
-            tdp: slotKey === 'cpu' ? 125 : slotKey === 'gpu' ? 220 : slotKey === 'mainboard' ? 45 : 15,
-            specs: p.category_name || 'Khớp từ tư vấn PCHub AI',
+            tdp: Number(p.tdp) || (slotKey === 'cpu' ? 110 : slotKey === 'gpu' ? 200 : slotKey === 'mainboard' ? 45 : 15),
+            specs: specParts.join(' | ') || p.category_name || 'Chính hãng',
+            rawSpecs: p.specs,
+            socket: p.socket || undefined,
+            ramType: p.ram_type || undefined,
+            wattage: p.wattage || undefined,
             image: p.image_url || DEFAULT_SLOT_IMAGES[slotKey],
             slug: p.slug,
           };
@@ -425,27 +446,41 @@ export default function AIChatWidget() {
       });
     }
 
-    const key = matchPresetKeyFromText(text);
-    const rawFallbackPreset = AI_BUILD_PRESETS[key] || AI_BUILD_PRESETS['25m'];
-    const lowerText = text.toLowerCase();
-    const targetGpu = (lowerText.match(/(rtx\s*\d+|4090|4080|4070|4060|3060)/) || [])[0];
-    const targetRam = (lowerText.match(/(16gb|32gb|64gb|128gb|\d+\s*gb)/) || [])[0];
-    const targetStorage = (lowerText.match(/(1tb|2tb|4tb|\d+\s*tb)/) || [])[0];
-    const aesthetic = lowerText.includes('trắng') || lowerText.includes('white') ? 'white' : undefined;
-    const fallbackPreset = balanceSystemComponents(rawFallbackPreset, { targetGpu, targetRam, targetStorage, aesthetic });
-
-    Object.keys(fallbackPreset.components).forEach((slotKey) => {
+    // Fill any slot parsed from Markdown text if missing from real products
+    Object.keys(textComponents).forEach((slotKey) => {
       if (!componentsMap[slotKey]) {
-        componentsMap[slotKey] = fallbackPreset.components[slotKey];
+        componentsMap[slotKey] = textComponents[slotKey];
       }
     });
 
-    const reconciledComponents = reconcileBuildComponents(componentsMap);
+    const key = matchPresetKeyFromText(text);
+    const rawFallbackPreset = AI_BUILD_PRESETS[key] || AI_BUILD_PRESETS['25m'];
+
+    if (!hasVerifiedCatalogBuild) {
+      const lowerText = text.toLowerCase();
+      const targetGpu = (lowerText.match(/(rtx\s*\d+|4090|4080|4070|4060|3060)/) || [])[0];
+      const targetRam = (lowerText.match(/(16gb|32gb|64gb|128gb|\d+\s*gb)/) || [])[0];
+      const targetStorage = (lowerText.match(/(1tb|2tb|4tb|\d+\s*tb)/) || [])[0];
+      const aesthetic = lowerText.includes('trắng') || lowerText.includes('white') ? 'white' : undefined;
+      const fallbackPreset = balanceSystemComponents(rawFallbackPreset, { targetGpu, targetRam, targetStorage, aesthetic });
+
+      Object.keys(fallbackPreset.components).forEach((slotKey) => {
+        if (!componentsMap[slotKey]) {
+          componentsMap[slotKey] = fallbackPreset.components[slotKey];
+        }
+      });
+    }
+
+    const reconciledComponents = hasVerifiedCatalogBuild
+      ? componentsMap
+      : reconcileBuildComponents(componentsMap);
 
     const dynamicPreset = {
       id: `custom-ai-${Date.now()}`,
       title: 'Cấu hình đề xuất từ PCHub AI',
-      budgetLabel: fallbackPreset.budgetLabel,
+      budgetLabel: rawFallbackPreset.budgetLabel,
+      verifiedCompatible: hasVerifiedCatalogBuild,
+      replaceCoreSlots: true,
       totalPrice: Object.values(reconciledComponents).reduce((acc: number, c: any) => acc + (c.price || 0), 0),
       components: reconciledComponents,
     };

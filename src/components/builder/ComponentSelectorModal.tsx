@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Search, Check, Filter, ArrowUpDown, Tag, Sparkles } from 'lucide-react';
 import { getProductImage } from '@/lib/product-ui';
+import { extractDdrType, extractSocket, extractWattage } from '@/lib/compatibility';
 
 export interface ComponentSelectorModalProps {
   isOpen: boolean;
@@ -33,48 +34,26 @@ export function getProductAiCompatibilityInfo(
 
   const cpuSelected = currentBuildState.find(s => s.key === 'cpu')?.selected;
   const mbSelected = currentBuildState.find(s => s.key === 'mainboard')?.selected;
-  const ramSelected = currentBuildState.find(s => s.key === 'ram')?.selected;
 
-  const combinedCpuText = cpuSelected ? `${cpuSelected.name} ${cpuSelected.specs}`.toUpperCase() : '';
-  const combinedMbText = mbSelected ? `${mbSelected.name} ${mbSelected.specs}`.toUpperCase() : '';
-  const prodText = `${product.name || ''} ${JSON.stringify(product.specs || '')}`.toUpperCase();
+  const targetSocket =
+    (cpuSelected && extractSocket({ id: 'cpu', name: cpuSelected.name, price: 0, specs: cpuSelected.specs, slot: 'cpu' })) ||
+    (mbSelected && extractSocket({ id: 'mb', name: mbSelected.name, price: 0, specs: mbSelected.specs, slot: 'mainboard' })) ||
+    '';
 
-  // Socket detection
-  let targetSocket = '';
-  if (combinedCpuText.includes('LGA1700') || combinedCpuText.includes('14700') || combinedCpuText.includes('14900') || combinedCpuText.includes('13700') || combinedCpuText.includes('13600') || combinedCpuText.includes('12700') || combinedCpuText.includes('12400')) targetSocket = 'LGA1700';
-  else if (combinedCpuText.includes('AM5') || combinedCpuText.includes('7800X3D') || combinedCpuText.includes('7900') || combinedCpuText.includes('7600') || combinedCpuText.includes('9700') || combinedCpuText.includes('9800X3D') || combinedCpuText.includes('9950') || combinedCpuText.includes('B650') || combinedCpuText.includes('X670')) targetSocket = 'AM5';
-  else if (combinedCpuText.includes('AM4') || combinedCpuText.includes('ATHLON') || combinedCpuText.includes('3000G') || combinedCpuText.includes('5600') || combinedCpuText.includes('5700') || combinedCpuText.includes('5800X3D') || combinedCpuText.includes('3600') || combinedCpuText.includes('3200G') || combinedCpuText.includes('3400G') || combinedCpuText.includes('5500') || combinedCpuText.includes('B550') || combinedCpuText.includes('A520')) targetSocket = 'AM4';
-  else if (combinedCpuText.includes('LGA1851') || combinedCpuText.includes('245K') || combinedCpuText.includes('265K') || combinedCpuText.includes('285K')) targetSocket = 'LGA1851';
-
-  if (!targetSocket && combinedMbText) {
-    if (combinedMbText.includes('LGA1700') || combinedMbText.includes('Z790') || combinedMbText.includes('B760') || combinedMbText.includes('H610')) targetSocket = 'LGA1700';
-    else if (combinedMbText.includes('AM5') || combinedMbText.includes('B650') || combinedMbText.includes('X670') || combinedMbText.includes('B850')) targetSocket = 'AM5';
-    else if (combinedMbText.includes('AM4') || combinedMbText.includes('B550') || combinedMbText.includes('A520') || combinedMbText.includes('X570') || combinedMbText.includes('B450')) targetSocket = 'AM4';
-  }
-
-  // RAM Gen detection
-  let targetRam = '';
-  if (combinedMbText.includes('DDR5') || combinedMbText.includes(' D5') || combinedCpuText.includes('AM5') || combinedMbText.includes('B650') || combinedMbText.includes('X670') || combinedMbText.includes('A620') || combinedMbText.includes('Z890')) {
-    targetRam = 'DDR5';
-  } else if (combinedMbText.includes('DDR4') || combinedMbText.includes('B550') || combinedMbText.includes('A520') || combinedMbText.includes('B450') || combinedCpuText.includes('AM4') || combinedMbText.includes('H610') || combinedMbText.includes('B760')) {
-    targetRam = 'DDR4';
-  } else if (combinedMbText) {
-    targetRam = 'DDR4';
-  }
+  const targetRam =
+    (mbSelected && extractDdrType({ id: 'mb', name: mbSelected.name, price: 0, specs: mbSelected.specs, slot: 'mainboard' })) ||
+    (targetSocket === 'AM5' || targetSocket === 'LGA1851' ? 'DDR5' : targetSocket === 'AM4' || targetSocket === 'LGA1200' ? 'DDR4' : '');
 
   const normalizedSlot = slotKey.toLowerCase();
+  const prodCatalog = { id: String(product.id || ''), name: product.name || '', price: 0, specs: product.specs, slot: normalizedSlot };
 
   // 1. Mainboard slot
   if (normalizedSlot === 'mainboard' || normalizedSlot === 'mb') {
     if (targetSocket) {
-      if (
-        prodText.includes(targetSocket) ||
-        (targetSocket === 'LGA1700' && (prodText.includes('Z790') || prodText.includes('B760') || prodText.includes('H610') || prodText.includes('Z690') || prodText.includes('B660'))) ||
-        (targetSocket === 'AM5' && (prodText.includes('B650') || prodText.includes('X670') || prodText.includes('B850') || prodText.includes('A620'))) ||
-        (targetSocket === 'AM4' && (prodText.includes('B550') || prodText.includes('A520') || prodText.includes('X570') || prodText.includes('B450') || prodText.includes('A320')))
-      ) {
+      const mbSock = extractSocket(prodCatalog);
+      if (mbSock === targetSocket) {
         return { isCompatible: true, label: `✓ AI Tương Thích (${targetSocket})` };
-      } else {
+      } else if (mbSock) {
         return { isCompatible: false, label: `⚠️ Khác Socket (${targetSocket})` };
       }
     }
@@ -83,9 +62,10 @@ export function getProductAiCompatibilityInfo(
   // 2. CPU slot
   if (normalizedSlot === 'cpu') {
     if (targetSocket) {
-      if (prodText.includes(targetSocket) || (targetSocket === 'LGA1700' && (prodText.includes('14700') || prodText.includes('14900') || prodText.includes('13700') || prodText.includes('13600') || prodText.includes('12400'))) || (targetSocket === 'AM5' && (prodText.includes('7800X3D') || prodText.includes('7600') || prodText.includes('9700X')))) {
+      const cpuSock = extractSocket(prodCatalog);
+      if (cpuSock === targetSocket) {
         return { isCompatible: true, label: `✓ AI Tương Thích (${targetSocket})` };
-      } else {
+      } else if (cpuSock) {
         return { isCompatible: false, label: `⚠️ Khác Socket (${targetSocket})` };
       }
     }
@@ -94,9 +74,10 @@ export function getProductAiCompatibilityInfo(
   // 3. RAM slot
   if (normalizedSlot === 'ram' || normalizedSlot === 'memory') {
     if (targetRam) {
-      if (prodText.includes(targetRam)) {
+      const ramDdr = extractDdrType(prodCatalog);
+      if (ramDdr === targetRam) {
         return { isCompatible: true, label: `✓ AI Tương Thích (${targetRam})` };
-      } else {
+      } else if (ramDdr) {
         return { isCompatible: false, label: `⚠️ Khác chuẩn RAM (${targetRam})` };
       }
     }
@@ -105,9 +86,8 @@ export function getProductAiCompatibilityInfo(
   // 4. PSU slot
   if (normalizedSlot === 'psu' || normalizedSlot === 'power') {
     const totalTdp = currentBuildState.reduce((sum, s) => sum + (s.selected?.tdp || 0), 0);
-    const minWatt = Math.max(650, Math.ceil((totalTdp + 150) / 50) * 50);
-    const psuWattMatch = prodText.match(/(\d{3,4})\s*W/i);
-    const psuWatt = psuWattMatch ? parseInt(psuWattMatch[1], 10) : 0;
+    const minWatt = Math.max(550, Math.ceil((totalTdp + 150) / 50) * 50);
+    const psuWatt = extractWattage(prodCatalog) || 0;
     if (psuWatt >= minWatt) {
       return { isCompatible: true, label: `✓ AI Tương Thích (>= ${minWatt}W)` };
     } else if (psuWatt > 0 && psuWatt < minWatt) {
@@ -117,10 +97,16 @@ export function getProductAiCompatibilityInfo(
 
   // 5. Cooling slot
   if (normalizedSlot === 'cooling' || normalizedSlot === 'cooler') {
-    if (combinedCpuText.includes('14700') || combinedCpuText.includes('14900') || combinedCpuText.includes('13900') || combinedCpuText.includes('7950X')) {
-      if (prodText.includes('360') || prodText.includes('AIO') || prodText.includes('NƯỚC')) {
-        return { isCompatible: true, label: '✓ AI Khuyên Dùng (AIO 360mm)' };
-      }
+    const supportedSockets: string[] | null = Array.isArray(product?.specs?.supported_sockets)
+      ? product.specs.supported_sockets.map((s: any) => String(s).toUpperCase().replace(/\s+/g, ''))
+      : null;
+    if (targetSocket && supportedSockets && !supportedSockets.includes(targetSocket)) {
+      return { isCompatible: false, label: `⚠️ Không hỗ trợ ngàm ${targetSocket}` };
+    }
+    const cpuTxt = cpuSelected ? `${cpuSelected.name} ${cpuSelected.specs}`.toUpperCase() : '';
+    const prodTxt = `${product.name || ''}`.toUpperCase();
+    if (/\b(14700|14900|13900|7950X|9950X|285K)\b/.test(cpuTxt) && (prodTxt.includes('360') || prodTxt.includes('AIO'))) {
+      return { isCompatible: true, label: '✓ AI Khuyên Dùng (AIO 360mm)' };
     }
   }
 

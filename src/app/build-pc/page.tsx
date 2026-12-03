@@ -16,6 +16,12 @@ import CompatibilityReportModal from '@/components/builder/CompatibilityReportMo
 import CartChoiceModal from '@/components/builder/CartChoiceModal';
 import { CompatibilityReport } from '@/lib/gemini';
 import { reconcileBuildComponents } from '@/lib/buildPresets';
+import {
+  extractDdrType,
+  extractSocket,
+  extractWattage,
+  formatSpecsSummary,
+} from '@/lib/compatibility';
 import { encodeBuildToCode, decodeCodeToBuild, BuildCodeData } from '@/data/community-data';
 import seed from '@/lib/seed.json';
 
@@ -247,28 +253,29 @@ export default function BuildPcPage() {
     const applyAiPreset = (preset: any) => {
       if (!preset || !preset.components) return;
 
-      // Prioritize exact components from preset (AI Advisor / Community / Builder presets)
+      const CORE_PC_SLOTS = new Set(['cpu', 'mainboard', 'ram', 'gpu', 'storage', 'psu', 'case', 'cooling']);
       const presetMap = preset.components || {};
-      let reconciledMap: Record<string, any> = {};
-      try {
-        reconciledMap = reconcileBuildComponents(presetMap);
-      } catch (err) {
-        reconciledMap = { ...presetMap };
+      let reconciledMap: Record<string, any> = { ...presetMap };
+      if (!preset.verifiedCompatible) {
+        try {
+          reconciledMap = reconcileBuildComponents(presetMap);
+        } catch {
+          reconciledMap = { ...presetMap };
+        }
       }
 
       setComponents(prev => prev.map(slot => {
-        // Find matching item by slot.key, giving strict priority to preset's explicit product & price
-        let item = presetMap[slot.key] ?? reconciledMap[slot.key];
-        if (!item && slot.key === 'storage') item = presetMap['ssd'] ?? reconciledMap['ssd'];
-        if (!item && slot.key === 'cooling') item = presetMap['cooler'] ?? reconciledMap['cooler'];
-        if (!item && slot.key === 'gpu') item = presetMap['vga'] ?? reconciledMap['vga'];
-        if (!item && slot.key === 'mainboard') item = presetMap['mb'] ?? reconciledMap['mb'];
+        // Prefer verified/reconciled component over stale raw input so compatibility fixes always take effect
+        let item = reconciledMap[slot.key] ?? presetMap[slot.key];
+        if (!item && slot.key === 'storage') item = reconciledMap['ssd'] ?? presetMap['ssd'];
+        if (!item && slot.key === 'cooling') item = reconciledMap['cooler'] ?? presetMap['cooler'];
+        if (!item && slot.key === 'gpu') item = reconciledMap['vga'] ?? presetMap['vga'];
+        if (!item && slot.key === 'mainboard') item = reconciledMap['mb'] ?? presetMap['mb'];
 
         if (item) {
           const fallbackImg = CATEGORY_DEFAULT_IMAGE[slot.key] || '/images/cpu-box.jpg';
-          const defaultTdp = slot.key === 'gpu' ? 250 : slot.key === 'cpu' ? 125 : slot.key === 'mainboard' ? 40 : 15;
+          const defaultTdp = slot.key === 'gpu' ? 220 : slot.key === 'cpu' ? 110 : slot.key === 'mainboard' ? 45 : 15;
 
-          // If item is a string (e.g. "AMD Ryzen 7 7700...")
           if (typeof item === 'string') {
             const cleanName = item.trim();
             if (!cleanName) return slot;
@@ -287,13 +294,19 @@ export default function BuildPcPage() {
             };
           }
 
-          // If item is an object
           const itemName = item.name || item.title || '';
           if (!itemName) return slot;
 
           const itemPrice = typeof item.price === 'number' && !isNaN(item.price)
             ? item.price
             : (Number(item.price) || 0);
+
+          const resolvedSpecs =
+            typeof item.specs === 'string' && item.specs.trim()
+              ? item.specs
+              : item.rawSpecs
+              ? formatSpecsSummary({ id: String(item.id || ''), name: itemName, price: itemPrice, specs: item.rawSpecs, slot: slot.key })
+              : 'Chính hãng';
 
           return {
             ...slot,
@@ -302,19 +315,25 @@ export default function BuildPcPage() {
               name: itemName,
               price: itemPrice,
               tdp: Number(item.tdp) || defaultTdp,
-              specs: item.specs || 'Chính hãng',
+              specs: resolvedSpecs,
               image: item.image || item.image_url || fallbackImg,
               slug: item.slug || '',
             },
             quantity: item.quantity || 1,
           };
         }
+
+        // Clear stale core PC parts when applying a fresh full AI preset (e.g. iGPU office PC without discrete GPU)
+        if (preset.replaceCoreSlots && CORE_PC_SLOTS.has(slot.key)) {
+          return { ...slot, selected: null, quantity: 1 };
+        }
         return slot;
       }));
 
       const title = preset.title || 'Cấu hình đề xuất';
       const budget = preset.budgetLabel ? ` (${preset.budgetLabel})` : '';
-      setNotice(`🎉 Đã nạp thành công toàn bộ 8/8 linh kiện cấu hình "${title}"${budget} vào PC Builder!`);
+      const coreCount = Object.keys(reconciledMap).filter(k => CORE_PC_SLOTS.has(k) && reconciledMap[k]).length;
+      setNotice(`🎉 Đã nạp thành công ${coreCount > 0 ? `${coreCount} linh kiện` : 'toàn bộ'} cấu hình "${title}"${budget} vào PC Builder!`);
       setTimeout(() => setNotice(null), 5000);
     };
 
@@ -1063,53 +1082,41 @@ export default function BuildPcPage() {
   const gpuSelected = components.find(s => s.key === 'gpu')?.selected;
   const psuSelected = components.find(s => s.key === 'psu')?.selected;
 
-  const isIntel = cpuSelected?.name.toLowerCase().includes('intel') || cpuSelected?.name.toLowerCase().includes('core');
-  const isAmd = cpuSelected?.name.toLowerCase().includes('amd') || cpuSelected?.name.toLowerCase().includes('ryzen');
-  const isLga1700Cpu = cpuSelected?.specs?.includes('LGA1700') || cpuSelected?.name?.includes('14') || cpuSelected?.name?.includes('13') || cpuSelected?.name?.includes('12');
-  const isAm5Cpu = cpuSelected?.specs?.includes('AM5') || cpuSelected?.name?.includes('7000') || cpuSelected?.name?.includes('9000');
-
-  const isLga1700Mb = mainboardSelected?.specs?.includes('LGA1700') || mainboardSelected?.name?.includes('Z790') || mainboardSelected?.name?.includes('B760') || mainboardSelected?.name?.includes('Z690');
-  const isAm5Mb = mainboardSelected?.specs?.includes('AM5') || mainboardSelected?.name?.includes('X670') || mainboardSelected?.name?.includes('B650');
+  const cpuSocket = cpuSelected
+    ? extractSocket({ id: cpuSelected.id, name: cpuSelected.name, price: cpuSelected.price, specs: cpuSelected.specs, slot: 'cpu' })
+    : null;
+  const mbSocket = mainboardSelected
+    ? extractSocket({ id: mainboardSelected.id, name: mainboardSelected.name, price: mainboardSelected.price, specs: mainboardSelected.specs, slot: 'mainboard' })
+    : null;
 
   let isSocketCompatible = true;
   let socketMessage = 'Socket CPU & Bo mạch chủ tương thích 100%';
-  if (cpuSelected && mainboardSelected) {
-    if (isLga1700Cpu && isAm5Mb) {
-      isSocketCompatible = false;
-      socketMessage = '⚠️ Không tương thích: CPU Intel LGA1700 không gắn được trên Mainboard AMD AM5!';
-    } else if (isAm5Cpu && isLga1700Mb) {
-      isSocketCompatible = false;
-      socketMessage = '⚠️ Không tương thích: CPU AMD AM5 không gắn được trên Mainboard Intel LGA1700!';
-    } else if (isIntel && isAm5Mb) {
-      isSocketCompatible = false;
-      socketMessage = '⚠️ Không tương thích: CPU Intel không hỗ trợ Mainboard socket AMD!';
-    } else if (isAmd && isLga1700Mb) {
-      isSocketCompatible = false;
-      socketMessage = '⚠️ Không tương thích: CPU AMD không hỗ trợ Mainboard socket Intel!';
-    }
+  if (cpuSelected && mainboardSelected && cpuSocket && mbSocket && cpuSocket !== mbSocket) {
+    isSocketCompatible = false;
+    socketMessage = `⚠️ Không tương thích: CPU socket ${cpuSocket} không gắn được trên Mainboard socket ${mbSocket}!`;
+  } else if (cpuSocket && mbSocket) {
+    socketMessage = `Socket CPU (${cpuSocket}) & Mainboard (${mbSocket}) tương thích 100%`;
   }
 
-  const isDdr5Mb = mainboardSelected?.name?.includes('DDR5') || mainboardSelected?.specs?.includes('DDR5');
-  const isDdr4Mb = mainboardSelected?.name?.includes('DDR4') || mainboardSelected?.specs?.includes('DDR4');
-  const isDdr5Ram = ramSelected?.name?.includes('DDR5') || ramSelected?.specs?.includes('DDR5');
-  const isDdr4Ram = ramSelected?.name?.includes('DDR4') || ramSelected?.specs?.includes('DDR4');
+  const mbDdr = mainboardSelected
+    ? extractDdrType({ id: mainboardSelected.id, name: mainboardSelected.name, price: mainboardSelected.price, specs: mainboardSelected.specs, slot: 'mainboard' })
+    : null;
+  const ramDdr = ramSelected
+    ? extractDdrType({ id: ramSelected.id, name: ramSelected.name, price: ramSelected.price, specs: ramSelected.specs, slot: 'ram' })
+    : null;
 
   let isRamCompatible = true;
   let ramMessage = 'Bo mạch chủ hỗ trợ chuẩn bus RAM tốc độ cao mượt mà';
-  if (mainboardSelected && ramSelected) {
-    if (isDdr5Mb && isDdr4Ram) {
-      isRamCompatible = false;
-      ramMessage = '⚠️ Không tương thích: Mainboard dùng DDR5, không gắn được RAM DDR4!';
-    } else if (isDdr4Mb && isDdr5Ram) {
-      isRamCompatible = false;
-      ramMessage = '⚠️ Không tương thích: Mainboard dùng DDR4, không gắn được RAM DDR5!';
-    }
+  if (mainboardSelected && ramSelected && mbDdr && ramDdr && mbDdr !== ramDdr) {
+    isRamCompatible = false;
+    ramMessage = `⚠️ Không tương thích: Mainboard dùng ${mbDdr}, không gắn được RAM ${ramDdr}!`;
+  } else if (mbDdr && ramDdr) {
+    ramMessage = `Bo mạch chủ hỗ trợ chuẩn RAM ${ramDdr} đồng bộ 100%`;
   }
 
   let psuWatts = 0;
   if (psuSelected) {
-    const match = psuSelected.name.match(/(\d{3,4})\s*W/i) || psuSelected.specs.match(/(\d{3,4})\s*W/i);
-    psuWatts = match ? parseInt(match[1], 10) : 750;
+    psuWatts = extractWattage({ id: psuSelected.id, name: psuSelected.name, price: psuSelected.price, specs: psuSelected.specs, slot: 'psu' }) || 750;
   }
   const isPsuAdequate = !psuSelected || (psuWatts >= recommendedPsuWatts - 50);
 
