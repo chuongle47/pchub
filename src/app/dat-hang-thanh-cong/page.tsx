@@ -15,6 +15,12 @@ export default function OrderSuccessPage() {
   const orders = useOrderStore(state => state.orders);
   const searchParams = useSearchParams();
   const orderId = searchParams.get('orderId') ?? 'ORD-PCHUB';
+  const paymentParam = searchParams.get('payment') ?? '';
+  const statusParam = searchParams.get('status') ?? '';
+  const txnParam = searchParams.get('txn') ?? '';
+  const messageParam = searchParams.get('message') ?? '';
+  const isVnpayPaid = paymentParam === 'vnpay' && statusParam === 'paid';
+  const isVnpayUnpaid = paymentParam === 'vnpay' && (statusParam === 'cancelled' || statusParam === 'failed');
   const [visible, setVisible] = useState(false);
 
   const currentOrder = orders.find(o => o.id === orderId);
@@ -55,7 +61,11 @@ export default function OrderSuccessPage() {
 
           {/* Top success header */}
           <div style={{
-            background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+            background: isVnpayUnpaid
+              ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
+              : isVnpayPaid
+              ? 'linear-gradient(135deg, #005BAA 0%, #16a34a 100%)'
+              : 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
             padding: '36px 32px',
             textAlign: 'center',
           }}>
@@ -82,10 +92,16 @@ export default function OrderSuccessPage() {
               marginBottom: '6px',
               letterSpacing: '-0.5px',
             }}>
-              Đặt hàng thành công! 🎉
+              {isVnpayPaid
+                ? 'Thanh toán VNPAY thành công! 🎉'
+                : isVnpayUnpaid
+                ? 'Đơn hàng đã tạo — Chờ thanh toán VNPAY'
+                : 'Đặt hàng thành công! 🎉'}
             </h1>
             <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.9)', margin: 0 }}>
-              Cảm ơn bạn đã tin tưởng mua sắm linh kiện tại <strong>PCHub</strong>
+              {isVnpayUnpaid
+                ? (messageParam || 'Giao dịch VNPAY chưa hoàn tất. Bạn có thể thanh toán lại hoặc chọn phương thức khác.')
+                : <>Cảm ơn bạn đã tin tưởng mua sắm linh kiện tại <strong>PCHub</strong></>}
             </p>
           </div>
 
@@ -112,17 +128,42 @@ export default function OrderSuccessPage() {
                 </div>
               </div>
               <div style={{
-                background: '#dcfce7',
-                border: '1px solid #bbf7d0',
+                background: isVnpayUnpaid ? '#fef3c7' : '#dcfce7',
+                border: `1px solid ${isVnpayUnpaid ? '#fde68a' : '#bbf7d0'}`,
                 borderRadius: '8px',
                 padding: '6px 12px',
                 fontSize: '12px',
                 fontWeight: 800,
-                color: '#15803d',
+                color: isVnpayUnpaid ? '#92400e' : '#15803d',
               }}>
-                ✓ Đã ghi nhận
+                {isVnpayPaid
+                  ? `✓ Đã thanh toán VNPAY${txnParam ? ` (${txnParam})` : ''}`
+                  : isVnpayUnpaid
+                  ? '⏳ Chưa thanh toán VNPAY'
+                  : '✓ Đã ghi nhận'}
               </div>
             </div>
+            {isVnpayUnpaid && (
+              <div style={{ marginBottom: '20px', textAlign: 'center' }}>
+                <Link
+                  href={`/thanh-toan/vnpay?orderId=${encodeURIComponent(orderId)}&amount=${currentOrder?.total || 0}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 20px',
+                    borderRadius: '10px',
+                    background: '#005BAA',
+                    color: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                  }}
+                >
+                  💳 Thanh toán lại qua VNPAY
+                </Link>
+              </div>
+            )}
 
             {/* Purchased Items list summary if available */}
             {currentOrder?.products && currentOrder.products.length > 0 && (

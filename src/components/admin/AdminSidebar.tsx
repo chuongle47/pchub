@@ -17,6 +17,9 @@ import {
   Tag,
   Zap,
   Ticket,
+  Layers,
+  Building2,
+  Package,
   X,
 } from 'lucide-react';
 
@@ -46,11 +49,20 @@ export function AdminSidebar({
   userProfile,
 }: SidebarProps) {
   const pathname = usePathname();
-  const [marketingOpen, setMarketingOpen] = useState(
-    pathname.startsWith('/admin/promotions') ||
-    pathname.startsWith('/admin/flash-sales') ||
-    pathname.startsWith('/admin/coupons')
-  );
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    'Sản phẩm':
+      pathname.startsWith('/admin/products') ||
+      pathname.startsWith('/admin/categories') ||
+      pathname.startsWith('/admin/brands'),
+    Marketing:
+      pathname.startsWith('/admin/promotions') ||
+      pathname.startsWith('/admin/flash-sales') ||
+      pathname.startsWith('/admin/coupons'),
+  });
+
+  const toggleGroup = (name: string) => {
+    setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+  };
 
   useEffect(() => {
     try {
@@ -79,6 +91,11 @@ export function AdminSidebar({
       name: 'Sản phẩm',
       href: '/admin/products',
       icon: Cpu,
+      subItems: [
+        { name: 'Tất cả sản phẩm', href: '/admin/products', icon: Package },
+        { name: 'Danh mục', href: '/admin/categories', icon: Layers },
+        { name: 'Thương hiệu', href: '/admin/brands', icon: Building2 },
+      ],
     },
     {
       name: 'Đơn hàng',
@@ -171,11 +188,12 @@ export function AdminSidebar({
           const isChildActive = hasSubItems && item.subItems?.some((sub) => pathname.startsWith(sub.href));
 
           if (hasSubItems && !collapsed) {
+            const isGroupOpen = Boolean(openGroups[item.name]);
             return (
               <div key={item.name} className="space-y-1.5">
                 <button
                   type="button"
-                  onClick={() => setMarketingOpen(!marketingOpen)}
+                  onClick={() => toggleGroup(item.name)}
                   className={`w-full flex items-center justify-between h-11 px-3.5 rounded-xl text-sm font-medium transition-all group cursor-pointer ${
                     isItemActive || isChildActive
                       ? 'bg-slate-800/90 text-white font-semibold'
@@ -194,17 +212,20 @@ export function AdminSidebar({
                   </div>
                   <ChevronDown
                     className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-                      marketingOpen ? 'rotate-180 text-white' : ''
+                      isGroupOpen ? 'rotate-180 text-white' : ''
                     }`}
                   />
                 </button>
 
                 {/* Sub-items sharing the EXACT SAME LEFT ALIGNMENT */}
-                {marketingOpen && (
+                {isGroupOpen && (
                   <div className="space-y-1.5 pt-0.5">
                     {item.subItems.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = pathname === sub.href || pathname.startsWith(sub.href + '/');
+                      const isSubActive =
+                        sub.href === '/admin/products'
+                          ? pathname === '/admin/products' || pathname.startsWith('/admin/products/')
+                          : pathname === sub.href || pathname.startsWith(sub.href + '/');
                       return (
                         <Link
                           key={sub.href}

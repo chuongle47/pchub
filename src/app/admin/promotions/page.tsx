@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { getPromotionCampaignsAction } from '@/lib/actions/admin-promotions';
 import { PromotionManager } from '@/components/admin/promotions/PromotionManager';
 import {

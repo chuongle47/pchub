@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { ProductForm } from '@/components/admin/products/ProductForm';
 
 interface Props {

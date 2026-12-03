@@ -1,5 +1,5 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { OrderDataTable } from '@/components/admin/orders/OrderDataTable';
 import { SAMPLE_ORDERS } from '@/lib/admin-sample-data';
 

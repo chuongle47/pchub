@@ -233,6 +233,8 @@ export async function createCategoryAction(data: z.infer<typeof CategorySchema>)
     if (error) return { success: false, error: error.message };
 
     revalidatePath('/admin/categories');
+    revalidatePath('/admin/products');
+    revalidatePath('/admin/products/new');
     revalidatePath('/danh-muc');
     return { success: true };
   } catch (err: any) {
@@ -250,6 +252,8 @@ export async function updateCategoryAction(id: string, data: z.infer<typeof Cate
     if (error) return { success: false, error: error.message };
 
     revalidatePath('/admin/categories');
+    revalidatePath('/admin/products');
+    revalidatePath('/admin/products/new');
     revalidatePath('/danh-muc');
     return { success: true };
   } catch (err: any) {
@@ -284,6 +288,8 @@ export async function createBrandAction(data: z.infer<typeof BrandSchema>) {
     if (error) return { success: false, error: error.message };
 
     revalidatePath('/admin/brands');
+    revalidatePath('/admin/products');
+    revalidatePath('/admin/products/new');
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message || 'Lỗi khi tạo thương hiệu' };
@@ -300,6 +306,8 @@ export async function updateBrandAction(id: string, data: z.infer<typeof BrandSc
     if (error) return { success: false, error: error.message };
 
     revalidatePath('/admin/brands');
+    revalidatePath('/admin/products');
+    revalidatePath('/admin/products/new');
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message || 'Lỗi khi cập nhật thương hiệu' };
@@ -313,6 +321,8 @@ export async function deleteBrandAction(id: string) {
     if (error) return { success: false, error: error.message };
 
     revalidatePath('/admin/brands');
+    revalidatePath('/admin/products');
+    revalidatePath('/admin/products/new');
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err.message || 'Lỗi khi xóa thương hiệu' };

@@ -79,7 +79,12 @@ export async function GET(req: NextRequest) {
         o.status === 'confirmed' ? 'Đã xác nhận' :
         o.status === 'cancelled' ? 'Đã hủy' : 'Chờ xử lý',
       total: Number(o.total || o.total_amount || 0),
-      paymentMethod: o.payment_method === 'cod' ? 'Thanh toán khi nhận hàng (COD)' : 'Chuyển khoản ngân hàng',
+      paymentMethod:
+        o.payment_method === 'cod'
+          ? 'Thanh toán khi nhận hàng (COD)'
+          : o.payment_method === 'vnpay'
+          ? 'Thanh toán qua cổng VNPAY'
+          : 'Chuyển khoản ngân hàng',
       shippingAddress: typeof o.shipping_address === 'string' ? o.shipping_address : o.shipping_address?.address || '',
       items: (o.items || []).map((it: any) => ({
         id: it.product_id || it.id,

@@ -102,10 +102,13 @@ export function CategoryManagement({ categories }: Props) {
         is_active: isActive,
       };
 
-      if (editingId) {
-        await updateCategoryAction(editingId, payload);
-      } else {
-        await createCategoryAction(payload);
+      const res = editingId
+        ? await updateCategoryAction(editingId, payload)
+        : await createCategoryAction(payload);
+
+      if (!res?.success) {
+        setError(res?.error || 'Lỗi lưu danh mục.');
+        return;
       }
 
       setModalOpen(false);
@@ -122,7 +125,11 @@ export function CategoryManagement({ categories }: Props) {
       return;
     }
     try {
-      await deleteCategoryAction(id);
+      const res = await deleteCategoryAction(id);
+      if (!res?.success) {
+        alert(res?.error || 'Lỗi khi xóa danh mục.');
+        return;
+      }
       router.refresh();
     } catch (err: any) {
       alert(err.message || 'Lỗi khi xóa danh mục.');

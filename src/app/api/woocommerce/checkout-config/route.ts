@@ -40,6 +40,13 @@ export async function GET() {
         color: '#16a34a'
       },
       {
+        id: 'vnpay',
+        title: 'Thanh toán qua cổng VNPAY (QR / ATM / Visa)',
+        description: 'Quét mã VNPAY-QR, thẻ ATM nội địa 40+ ngân hàng hoặc thẻ quốc tế Visa/Mastercard.',
+        icon: '💳',
+        color: '#005BAA'
+      },
+      {
         id: 'bacs',
         title: 'Chuyển khoản ngân hàng (VietQR)',
         description: 'Quét mã QR chuyển khoản ngân hàng 24/7.',
@@ -62,8 +69,9 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       paymentGateways: [
-        { id: 'cod', title: 'Thanh toán khi nhận hàng (COD)', description: 'Thanh toán tiền mặt khi nhận hàng' },
-        { id: 'bacs', title: 'Chuyển khoản ngân hàng', description: 'Chuyển khoản qua số tài khoản ngân hàng' }
+        { id: 'cod', title: 'Thanh toán khi nhận hàng (COD)', description: 'Thanh toán tiền mặt khi nhận hàng', icon: '💵', color: '#16a34a' },
+        { id: 'vnpay', title: 'Thanh toán qua cổng VNPAY (QR / ATM / Visa)', description: 'Quét mã VNPAY-QR hoặc thẻ ngân hàng', icon: '💳', color: '#005BAA' },
+        { id: 'bacs', title: 'Chuyển khoản ngân hàng', description: 'Chuyển khoản qua số tài khoản ngân hàng', icon: '🏦', color: '#2563eb' }
       ],
       shippingMethods: [
         { id: 'standard', label: 'Giao hàng tiêu chuẩn', fee: 30000 }

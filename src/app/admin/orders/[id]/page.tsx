@@ -1,6 +1,6 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { OrderDetailView } from '@/components/admin/orders/OrderDetailView';
 import { SAMPLE_ORDERS } from '@/lib/admin-sample-data';
 import { pool } from '@/lib/db';

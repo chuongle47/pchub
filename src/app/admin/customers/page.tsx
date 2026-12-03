@@ -1,5 +1,5 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { CustomerDataTable, CustomerWithStats } from '@/components/admin/customers/CustomerDataTable';
 
 export const revalidate = 0;
@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function AdminCustomersPage() {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
   const { data: profiles, error: pError } = await supabase
     .from('profiles')
@@ -45,9 +45,12 @@ export default async function AdminCustomersPage() {
     }
   });
 
-  const customersWithStats: CustomerWithStats[] = (profiles || []).map((p) => {
-    const userOrders = userOrdersMap.get(p.id) || (p.email ? emailOrdersMap.get(p.email.toLowerCase()) : []) || [];
-    
+  const customersWithStats: CustomerWithStats[] = (profiles || []).map((p: any) => {
+    const userOrders =
+      userOrdersMap.get(p.id) ||
+      (p.email ? emailOrdersMap.get(p.email.toLowerCase()) : []) ||
+      [];
+
     const total_spent = userOrders
       .filter((o) => o.status !== 'cancelled')
       .reduce((acc, o) => acc + (Number(o.total || o.total_amount) || 0), 0);
@@ -63,7 +66,13 @@ export default async function AdminCustomersPage() {
       created_at: p.created_at,
       order_count: userOrders.length,
       total_spent,
-      recent_orders: userOrders.slice(0, 5),
+      recent_orders: userOrders.slice(0, 5).map((o: any) => ({
+        id: o.id,
+        order_number: o.code || o.order_number || String(o.id).slice(0, 8),
+        total_amount: Number(o.total || o.total_amount || 0),
+        status: o.status,
+        created_at: o.created_at,
+      })),
     };
   });
 

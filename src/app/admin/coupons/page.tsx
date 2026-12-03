@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { CouponManagement } from '@/components/admin/promotions/CouponManagement';
 
 export const revalidate = 0;

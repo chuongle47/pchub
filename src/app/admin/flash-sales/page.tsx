@@ -1,5 +1,5 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { FlashSaleList } from '@/components/admin/promotions/FlashSaleList';
 
 export const revalidate = 0;

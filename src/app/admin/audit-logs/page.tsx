@@ -1,5 +1,5 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { AuditLogTable, AuditLogItem } from '@/components/admin/audit-logs/AuditLogTable';
 
 export const revalidate = 0;

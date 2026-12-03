@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { sendOrderConfirmationEmail } from '@/lib/email-service';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const supabase = await createClient();
+    const admin = createAdminClient();
 
     const customer_name = body.customer_name || body.customer?.name || body.buyer?.name || '';
     const phone = body.phone || body.customer?.phone || body.buyer?.phone || '';
@@ -31,7 +36,24 @@ export async function POST(req: NextRequest) {
     const payment_method = body.payment_method || body.paymentMethod || 'cod';
     const note = body.note || body.customer?.note || '';
     const items = body.items || [];
-    const user_id = body.user_id || null;
+
+    let user_id = body.user_id && UUID_REGEX.test(String(body.user_id)) ? String(body.user_id) : null;
+    if (!user_id) {
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData?.user?.id) user_id = authData.user.id;
+      } catch {}
+    }
+    if (!user_id) {
+      try {
+        const cookieStore = await cookies();
+        const uCookie = cookieStore.get('pchub-user')?.value;
+        if (uCookie) {
+          const parsed = JSON.parse(decodeURIComponent(uCookie));
+          if (parsed?.id && UUID_REGEX.test(String(parsed.id))) user_id = String(parsed.id);
+        }
+      } catch {}
+    }
 
     if (!customer_name || !phone || !items || items.length === 0) {
       return NextResponse.json(
@@ -66,7 +88,7 @@ export async function POST(req: NextRequest) {
     }));
 
     // 2. Call Atomic RPC Function in Supabase
-    const { data: rpcResult, error: rpcError } = await supabase.rpc(
+    const { data: rpcResult, error: rpcError } = await admin.rpc(
       'create_order_atomic',
       {
         p_order,
@@ -78,8 +100,8 @@ export async function POST(req: NextRequest) {
       console.warn('RPC create_order_atomic error, falling back to direct table insert:', rpcError.message);
       
       // Fallback: Direct table insert
-      const orderCode = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
-      const { data: directOrder, error: directError } = await supabase
+      const orderCode = String(body.orderCode || `ORD-${Math.floor(100000 + Math.random() * 900000)}`);
+      const { data: directOrder, error: directError } = await admin
         .from('orders')
         .insert({
           code: orderCode,
@@ -120,7 +142,7 @@ export async function POST(req: NextRequest) {
           quantity: it.quantity,
           subtotal: it.price_snapshot * it.quantity,
         }));
-        await supabase.from('order_items').insert(orderItemsToInsert);
+        await admin.from('order_items').insert(orderItemsToInsert);
       }
 
       return NextResponse.json({

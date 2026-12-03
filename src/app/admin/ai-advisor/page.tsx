@@ -1,5 +1,5 @@
 import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { AiAdvisorManager, AiSettings, AiConversation } from '@/components/admin/ai-advisor/AiAdvisorManager';
 
 export const revalidate = 0;

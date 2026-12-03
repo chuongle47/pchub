@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { ProductDataTable } from '@/components/admin/products/ProductDataTable';
 
 export const revalidate = 0; // Fresh list for admin

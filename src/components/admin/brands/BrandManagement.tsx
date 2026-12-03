@@ -94,10 +94,13 @@ export function BrandManagement({ brands }: Props) {
         is_active: isActive,
       };
 
-      if (editingId) {
-        await updateBrandAction(editingId, payload);
-      } else {
-        await createBrandAction(payload);
+      const res = editingId
+        ? await updateBrandAction(editingId, payload)
+        : await createBrandAction(payload);
+
+      if (!res?.success) {
+        setError(res?.error || 'Lỗi lưu thương hiệu.');
+        return;
       }
 
       setModalOpen(false);
@@ -114,7 +117,11 @@ export function BrandManagement({ brands }: Props) {
       return;
     }
     try {
-      await deleteBrandAction(id);
+      const res = await deleteBrandAction(id);
+      if (!res?.success) {
+        alert(res?.error || 'Lỗi khi xóa hãng.');
+        return;
+      }
       router.refresh();
     } catch (err: any) {
       alert(err.message || 'Lỗi khi xóa hãng.');

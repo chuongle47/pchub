@@ -31,6 +31,13 @@ const DEFAULT_PAYMENT_METHODS = [
     color: '#16a34a',
   },
   {
+    id: 'vnpay',
+    label: 'Thanh toán qua cổng VNPAY (QR / ATM / Visa)',
+    desc: 'Quét mã VNPAY-QR, thẻ ATM nội địa 40+ ngân hàng hoặc Visa/Mastercard',
+    icon: '💳',
+    color: '#005BAA',
+  },
+  {
     id: 'bacs',
     label: 'Chuyển khoản ngân hàng 24/7',
     desc: 'Chuyển khoản trực tiếp qua số tài khoản ngân hàng',
@@ -353,12 +360,16 @@ export default function CheckoutPage() {
     setProcessingStep(2);
     setProcessingProgress(60);
 
-    // Sync order to Sbuy WooCommerce backend (separate buyer & recipient)
+    let resolvedOrderCode = orderId;
+
+    // Create order in Supabase backend
     try {
       const wooRes = await fetch('/api/orders/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          orderCode: orderId,
+          user_id: nksUser?.id || user?.id || null,
           buyer: {
             name: bName,
             phone: bPhone,
@@ -391,12 +402,43 @@ export default function CheckoutPage() {
         })
       });
       const wooData = await wooRes.json();
-      // Lưu WooCommerce Order ID để sync status sau này
+      if (wooData?.orderId) {
+        resolvedOrderCode = String(wooData.orderId);
+      }
       if (wooData?.success && wooData?.wooOrderId) {
         updateOrderWooId(orderId, wooData.wooOrderId);
       }
     } catch (err) {
-      console.warn('WooCommerce order push non-fatal warning:', err);
+      console.warn('Order create non-fatal warning:', err);
+    }
+
+    // Redirect to VNPAY Gateway if VNPAY selected
+    if (payment === 'vnpay') {
+      try {
+        const vnpRes = await fetch('/api/payment/vnpay/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderCode: resolvedOrderCode,
+            amount: finalTotal,
+            orderInfo: `Thanh toan don hang ${resolvedOrderCode}`,
+          }),
+        });
+        const vnpData = await vnpRes.json();
+        if (vnpData?.success && vnpData?.paymentUrl) {
+          setProcessingStep(3);
+          setProcessingProgress(100);
+          clearCart();
+          if (vnpData.paymentUrl.startsWith('http')) {
+            window.location.href = vnpData.paymentUrl;
+          } else {
+            router.push(vnpData.paymentUrl);
+          }
+          return;
+        }
+      } catch (vnpErr) {
+        console.warn('VNPAY init warning:', vnpErr);
+      }
     }
 
     // Step 3 Progress: Complete
@@ -408,7 +450,7 @@ export default function CheckoutPage() {
 
     // Clear cart right before router navigation
     clearCart();
-    router.push(`/dat-hang-thanh-cong?orderId=${orderId}`);
+    router.push(`/dat-hang-thanh-cong?orderId=${encodeURIComponent(resolvedOrderCode)}`);
   };
 
   const selectedPayment = paymentMethods.find((m: any) => m.id === payment) || paymentMethods[0];
