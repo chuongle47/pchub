@@ -531,8 +531,11 @@ function getSmartLocalAdvisorReply(
       budget <= 14000000 &&
       !/\b(rtx|gtx|rx\s*\d|vga|card màn|chơi game|gaming)\b/i.test(lowerMsg);
 
+    const isDesktopRamModule = (p: CatalogProduct) =>
+      !/SO-?DIMM|LAPTOP|RDIMM|LRDIMM|ECC/i.test(`${p.name} ${JSON.stringify(p.specs || {})}`);
+
     const mbAll = inStockCatalog.filter((p) => slotOfProduct(p) === 'mainboard' && p.price > 0);
-    const ramAll = inStockCatalog.filter((p) => slotOfProduct(p) === 'ram' && p.price > 0);
+    const ramAll = inStockCatalog.filter((p) => slotOfProduct(p) === 'ram' && p.price > 0 && isDesktopRamModule(p));
     const ramDdrAvailable = new Set(ramAll.map((r) => extractDdrType(r)).filter(Boolean));
     const availableMbSockets = new Set(
       mbAll
@@ -584,6 +587,7 @@ function getSmartLocalAdvisorReply(
           }
 
           if (slot === 'ram') {
+            if (!isDesktopRamModule(p)) return false;
             const rDdr = extractDdrType(p);
             if (!rDdr) return false;
             if (mbDdr && rDdr !== mbDdr) return false;

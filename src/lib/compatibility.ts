@@ -293,9 +293,12 @@ export function checkBuild(
     }
   }
 
-  // 3. RAM channels check
+  // 3. RAM form factor (desktop DIMM vs laptop SODIMM) & channels check
   if (ram) {
     const ramTxt = getSpecText(ram);
+    if (/SO-?DIMM|LAPTOP/i.test(ramTxt)) {
+      errors.push(`RAM "${ram.name}" là chuẩn Laptop SO-DIMM, không lắp vừa khe RAM Desktop trên Mainboard.`);
+    }
     const isDualKit = /\b2\s*X\s*\d+|KIT\s*2|DUAL\b/.test(ramTxt) || (bySlot.ram?.length || 0) >= 2;
     if (!isDualKit && /\b(1X\d+|16GB|8GB|32GB)\b/.test(ramTxt) && !ramTxt.includes('2X')) {
       warnings.push('RAM hiện tại có thể đang là 1 thanh (Single-Channel); ưu tiên 2 thanh đồng bộ nếu cần băng thông tối đa.');
