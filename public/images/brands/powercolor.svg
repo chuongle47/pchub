@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 160 80">
+  <rect width="160" height="80" rx="14" fill="#450A0A"/>
+  <rect x="4" y="4" width="152" height="72" rx="11" fill="none" stroke="#EF4444" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="18" y="58" width="124" height="4" rx="2" fill="#EF4444"/>
+  <text x="80" y="43" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif" font-weight="800" font-size="17" letter-spacing="0.6">PowerColor</text>
+</svg>

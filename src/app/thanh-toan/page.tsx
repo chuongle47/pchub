@@ -37,20 +37,6 @@ const DEFAULT_PAYMENT_METHODS = [
     icon: '💳',
     color: '#005BAA',
   },
-  {
-    id: 'bacs',
-    label: 'Chuyển khoản ngân hàng 24/7',
-    desc: 'Chuyển khoản trực tiếp qua số tài khoản ngân hàng',
-    icon: '🏛️',
-    color: '#475569',
-  },
-  {
-    id: 'cheque',
-    label: 'Thanh toán séc / Ủy nhiệm chi',
-    desc: 'Thanh toán qua séc hoặc ủy nhiệm chi doanh nghiệp',
-    icon: '📑',
-    color: '#0284c7',
-  },
 ];
 
 // Simple step indicator for checkout page

@@ -1,10 +1,29 @@
 'use client';
 
-import { FormEvent, useState, useRef, useEffect } from 'react';
-import { Bot, ChevronDown, MessageCircle, Send, X, Loader2, Sparkles, RefreshCw, ShoppingCart, Check } from 'lucide-react';
+import React, { FormEvent, useState, useRef, useEffect } from 'react';
+import {
+  Bot,
+  ChevronDown,
+  MessageCircle,
+  Send,
+  X,
+  Loader2,
+  Sparkles,
+  RefreshCw,
+  ShoppingCart,
+  Check,
+  ShieldCheck,
+  AlertTriangle,
+  Cpu,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useUIStore, useCartStore } from '@/lib/store';
-import { matchPresetKeyFromText, AI_BUILD_PRESETS, reconcileBuildComponents, balanceSystemComponents } from '@/lib/buildPresets';
+import { useUIStore, useCartStore, useBuilderStore } from '@/lib/store';
+import {
+  matchPresetKeyFromText,
+  AI_BUILD_PRESETS,
+  reconcileBuildComponents,
+  balanceSystemComponents,
+} from '@/lib/buildPresets';
 
 const DEFAULT_SLOT_IMAGES: Record<string, string> = {
   cpu: '/images/cpu-box.jpg',
@@ -17,6 +36,19 @@ const DEFAULT_SLOT_IMAGES: Record<string, string> = {
   cooling: '/images/hero-pc.jpg',
 };
 
+function mapSlotFromText(raw: string): string {
+  const s = raw.toLowerCase();
+  if (s.includes('cpu') || s.includes('vi xử lý')) return 'cpu';
+  if (s.includes('mainboard') || s.includes('bo mạch')) return 'mainboard';
+  if (s.includes('vga') || s.includes('gpu') || s.includes('card')) return 'gpu';
+  if (s.includes('ram') || s.includes('bộ nhớ')) return 'ram';
+  if (s.includes('ổ cứng') || s.includes('ssd') || s.includes('hdd') || s.includes('storage')) return 'storage';
+  if (s.includes('nguồn') || s.includes('psu')) return 'psu';
+  if (s.includes('vỏ') || s.includes('case')) return 'case';
+  if (s.includes('tản') || s.includes('cooling')) return 'cooling';
+  return '';
+}
+
 export function extractBuildComponentsFromText(text: string): Record<string, any> {
   const compMap: Record<string, any> = {};
   if (!text) return compMap;
@@ -28,32 +60,51 @@ export function extractBuildComponentsFromText(text: string): Record<string, any
     const line = lines[i].trim();
     if (!line) continue;
 
-    // Match line starting with slot numbering: e.g. "1. **CPU (Bộ vi xử lý)**: Intel Core i9-14900K... — 13.990.000đ"
-    const prefixMatch = line.match(/^(\d+)\.\s*\*{0,2}(CPU|Mainboard|VGA|RAM|Ổ cứng|Nguồn|Vỏ Case|Tản nhiệt)[^:]*\*{0,2}:\s*(.*)$/i);
+    // 1. Parse Markdown Table row: | Loại | Sản phẩm | Hãng | Giá | Lý do chọn |
+    if (line.startsWith('|') && line.endsWith('|') && !line.includes('---')) {
+      const cells = line
+        .slice(1, -1)
+        .split('|')
+        .map((c) => c.replace(/\*\*/g, '').trim());
+      if (cells.length >= 4) {
+        const key = mapSlotFromText(cells[0]);
+        if (key) {
+          const name = cells[1];
+          const price = parseInt(cells[3].replace(/[^\d]/g, ''), 10) || 0;
+          if (name && !/^(sản phẩm|tên sản phẩm)$/i.test(name)) {
+            compMap[key] = {
+              key,
+              id: `ai-parsed-${key}-${Date.now()}`,
+              name,
+              price,
+              tdp: key === 'cpu' ? 125 : key === 'gpu' ? 220 : key === 'mainboard' ? 45 : 15,
+              specs: cells[4] || '',
+              image: DEFAULT_SLOT_IMAGES[key] || '/images/hero-pc.jpg',
+              slug: '',
+            };
+          }
+          continue;
+        }
+      }
+    }
+
+    // 2. Parse numbered list format: e.g. "1. **CPU**: Intel Core i5 ... — 5.000.000₫"
+    const prefixMatch = line.match(
+      /^(\d+)\.\s*\*{0,2}(CPU|Mainboard|VGA|GPU|RAM|Ổ cứng|SSD|Nguồn|PSU|Vỏ Case|Case|Tản nhiệt)[^:]*\*{0,2}:\s*(.*)$/i
+    );
     if (prefixMatch) {
-      const slotRaw = prefixMatch[2].toLowerCase();
+      const key = mapSlotFromText(prefixMatch[2]);
       const rest = prefixMatch[3].trim();
 
-      let key = '';
-      if (slotRaw.includes('cpu')) key = 'cpu';
-      else if (slotRaw.includes('mainboard')) key = 'mainboard';
-      else if (slotRaw.includes('vga')) key = 'gpu';
-      else if (slotRaw.includes('ram')) key = 'ram';
-      else if (slotRaw.includes('ổ cứng')) key = 'storage';
-      else if (slotRaw.includes('nguồn')) key = 'psu';
-      else if (slotRaw.includes('vỏ') || slotRaw.includes('case')) key = 'case';
-      else if (slotRaw.includes('tản')) key = 'cooling';
-
       if (key) {
-        // Extract price from the end of the line (e.g. "— **13.990.000₫**" or "— 13.990.000đ" or ": 13.990.000đ")
-        const priceMatch = rest.match(/(?:—|–|[-:]|\s)\s*\*{0,2}([\d\.,]+)\s*(?:₫|đ|vnđ|vnd|d)?\*{0,2}\s*$/i);
+        const priceMatch = rest.match(/(?:—|–|[-:]|\s)\s*\*{0,2}([\d.,]+)\s*(?:₫|đ|vnđ|vnd|d)?\*{0,2}\s*$/i);
         let name = rest;
         let price = 0;
         if (priceMatch && priceMatch.index !== undefined) {
-          name = rest.slice(0, priceMatch.index).trim().replace(/^[\*—–:\s]+|[\*—–:\s]+$/g, '');
-          price = parseInt(priceMatch[1].replace(/[\.,]/g, ''), 10) || 0;
+          name = rest.slice(0, priceMatch.index).trim().replace(/^[*—–:\s]+|[*—–:\s]+$/g, '');
+          price = parseInt(priceMatch[1].replace(/[.,]/g, ''), 10) || 0;
         } else {
-          name = rest.replace(/^[\*—–:\s]+|[\*—–:\s]+$/g, '');
+          name = rest.replace(/^[*—–:\s]+|[*—–:\s]+$/g, '');
         }
 
         currentKey = key;
@@ -62,19 +113,15 @@ export function extractBuildComponentsFromText(text: string): Record<string, any
           id: `ai-parsed-${key}-${Date.now()}`,
           name: name || `Linh kiện ${key.toUpperCase()}`,
           price,
-          tdp: key === 'cpu' ? 125 : key === 'gpu' ? 250 : key === 'mainboard' ? 40 : 15,
+          tdp: key === 'cpu' ? 125 : key === 'gpu' ? 220 : key === 'mainboard' ? 45 : 15,
           specs: '',
           image: DEFAULT_SLOT_IMAGES[key] || '/images/hero-pc.jpg',
           slug: '',
         };
       }
     } else if (currentKey && compMap[currentKey] && (line.includes('Thông số') || line.includes('•'))) {
-      const specText = line.replace(/^[\s•\*\-]+/, '').replace(/^Thông số\*?:\s*/i, '').trim();
+      const specText = line.replace(/^[\s•*-]+/, '').replace(/^Thông số\*?:\s*/i, '').trim();
       compMap[currentKey].specs = specText;
-      if (currentKey === 'cpu') {
-        const tdpMatch = specText.match(/(\d+)w/i);
-        if (tdpMatch) compMap[currentKey].tdp = parseInt(tdpMatch[1], 10);
-      }
       currentKey = '';
     }
   }
@@ -94,40 +141,201 @@ type RecommendedProduct = {
   brand_name?: string;
 };
 
+type CompatSummary = {
+  errors: string[];
+  warnings: string[];
+  insufficientData: string[];
+  passed: string[];
+  totalPrice: number;
+  estimatedWattage: number;
+  recommendedPsu: number;
+  isEmpty?: boolean;
+};
+
 type Message = {
   from: 'ai' | 'user';
   text: string;
   timestamp?: string;
   isError?: boolean;
   products?: RecommendedProduct[];
+  compatSummary?: CompatSummary | null;
 };
 
 const INITIAL_MESSAGE: Message = {
   from: 'ai',
-  text: 'Xin chào! Mình là **PCHub AI Advisor** 🤖\n\n' +
-    'Mình là chuyên gia tư vấn công nghệ chuyên sâu, sẵn sàng hỗ trợ bạn:\n' +
-    '• **Tư vấn theo Mức giá / Ngân sách**: *"chuột dưới 500k"*, *"màn hình dưới 15 triệu"*, *"tai nghe tầm 1 triệu"*\n' +
-    '• **Tư vấn theo Thương hiệu chính hãng**: **Logitech**, **Dell**, **Samsung**, **Asus**, **MSI**, **Sony**, **Rapoo**, **HyperX**, **Kingston**...\n' +
-    '• **Tư vấn theo Nhu cầu sử dụng**: Chơi game (FPS/MOBA/AAA), Thiết kế đồ họa 2D/3D, Dựng phim 4K hay Văn phòng yên tĩnh\n' +
-    '• **Xây dựng cấu hình PC trọn bộ**: Cân bằng hiệu năng trên giá thành (P/P) và đảm bảo 100% tương thích phần cứng.\n\n' +
-    '👉 Bạn đang cần tìm sản phẩm hoặc ngân sách nào nhé?',
+  text:
+    'Xin chào! Mình là **PCHub AI** — kỹ sư tư vấn linh kiện PC của cửa hàng PCHub.\n\n' +
+    'Mình luôn đối chiếu trực tiếp với kho sản phẩm & công cụ kiểm tra tương thích thực tế tại PCHub để hỗ trợ bạn:\n' +
+    '- **Lên cấu hình chuẩn nhu cầu**: Gaming eSports/AAA, Đồ họa 2D/3D Render, Dựng phim 4K, Lập trình/AI hay Văn phòng yên tĩnh.\n' +
+    '- **Kiểm tra tương thích phần cứng**: Socket, chuẩn RAM, công suất nguồn, kích thước tản & case (lấy trực tiếp từ cấu hình bạn đang chọn trên Build PC).\n' +
+    '- **So sánh hãng & tối ưu giá/hiệu năng (P/P)**: Chỉ rõ điểm mạnh/yếu từng dòng, mức khuyến mãi và phương án nâng cấp về sau.\n\n' +
+    'Bạn đang cần **tư vấn cấu hình PC theo ngân sách**, **tìm linh kiện lẻ**, hay **kiểm tra tương thích bộ máy đang chọn**?',
 };
 
 const QUICK_QUESTIONS = [
-  '🐭 Chuột Logitech dưới 500k',
-  '🖥️ Màn hình Dell dưới 15 triệu',
-  '🎧 Tai nghe Sony tầm 1 triệu',
-  '⌨️ Bàn phím cơ dưới 1 triệu',
-  '⚡ VGA RTX 4060 tầm 8 - 10 triệu',
-  '🎮 Build PC Gaming 15 - 20 triệu',
-  '💼 Cấu hình PC Văn phòng 8 - 10 triệu',
+  '🎮 Build PC Gaming 20 triệu',
+  '🎨 PC Đồ họa 3D / Blender 35 triệu',
+  '🎬 PC Dựng phim Premiere 25 triệu',
+  '🤖 PC chạy AI Local tầm 40 triệu',
+  '🔍 Kiểm tra cấu hình Build PC hiện tại',
+  '⚡ So sánh VGA tầm 8 - 10 triệu tại PCHub',
+  '💼 PC Văn phòng êm ái 10 triệu',
 ];
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatInlineMarkdown(raw: string): string {
+  let out = escapeHtml(raw);
+  out = out.replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;color:#0f172a;padding:1px 5px;border-radius:4px;font-size:12px;">$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return out;
+}
+
+function renderFormattedText(text: string): React.ReactNode {
+  const lines = text.split('\n');
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i].trim();
+
+    if (!line) {
+      nodes.push(<div key={`sp-${i}`} style={{ height: '6px' }} />);
+      i++;
+      continue;
+    }
+
+    // Markdown Table detection
+    if (line.startsWith('|') && line.endsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i++;
+      }
+      const parsedRows = tableLines
+        .filter((row) => !/^\|[\s:|-]+\|$/.test(row))
+        .map((row) =>
+          row
+            .slice(1, -1)
+            .split('|')
+            .map((cell) => cell.trim())
+        );
+
+      if (parsedRows.length > 0) {
+        const [header, ...bodyRows] = parsedRows;
+        nodes.push(
+          <div
+            key={`tbl-${i}`}
+            style={{
+              overflowX: 'auto',
+              margin: '8px 0 10px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              background: '#ffffff',
+            }}
+          >
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ background: '#f1f5f9', color: '#0f172a' }}>
+                  {header.map((h, hi) => (
+                    <th
+                      key={hi}
+                      style={{
+                        padding: '8px 10px',
+                        fontWeight: 800,
+                        borderBottom: '1px solid #cbd5e1',
+                        whiteSpace: 'nowrap',
+                      }}
+                      dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(h) }}
+                    />
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {bodyRows.map((row, ri) => (
+                  <tr key={ri} style={{ borderBottom: ri === bodyRows.length - 1 ? 'none' : '1px solid #f1f5f9' }}>
+                    {row.map((cell, ci) => (
+                      <td
+                        key={ci}
+                        style={{
+                          padding: '7px 10px',
+                          color: ci === 0 ? '#1d4ed8' : '#334155',
+                          fontWeight: ci === 0 ? 700 : 500,
+                          verticalAlign: 'top',
+                        }}
+                        dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(cell) }}
+                      />
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        continue;
+      }
+    }
+
+    // Headings
+    const headingMatch = line.match(/^(#{1,3})\s+(.*)$/);
+    if (headingMatch) {
+      nodes.push(
+        <div
+          key={`h-${i}`}
+          style={{
+            fontSize: headingMatch[1].length === 1 ? '15px' : '14px',
+            fontWeight: 800,
+            color: '#0f172a',
+            margin: '6px 0 4px',
+          }}
+          dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(headingMatch[2]) }}
+        />
+      );
+      i++;
+      continue;
+    }
+
+    // Bullet / Numbered line
+    if (/^([-•*]|\d+\.)\s+/.test(line)) {
+      const cleanLine = line.replace(/^[-•*]\s+/, '• ');
+      nodes.push(
+        <div
+          key={`li-${i}`}
+          style={{ paddingLeft: '6px', marginBottom: '3px' }}
+          dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(cleanLine) }}
+        />
+      );
+      i++;
+      continue;
+    }
+
+    nodes.push(
+      <span
+        key={`p-${i}`}
+        style={{ display: 'block', marginBottom: '4px' }}
+        dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }}
+      />
+    );
+    i++;
+  }
+
+  return <>{nodes}</>;
+}
 
 export default function AIChatWidget() {
   const router = useRouter();
-  const open = useUIStore(state => state.isChatOpen);
-  const setOpen = useUIStore(state => state.setChatOpen);
-  const addItemToCart = useCartStore(state => state.addItem);
+  const open = useUIStore((state) => state.isChatOpen);
+  const setOpen = useUIStore((state) => state.setChatOpen);
+  const addItemToCart = useCartStore((state) => state.addItem);
+  const builderSlots = useBuilderStore((state) => state.slots);
+
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
@@ -135,7 +343,20 @@ export default function AIChatWidget() {
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
-  // Handle ESC key to close modal
+  const activeBuildList = Object.entries(builderSlots || {})
+    .filter(([, v]) => Boolean(v))
+    .map(([slot, prod]) => ({
+      slot,
+      id: prod!.id,
+      name: prod!.name,
+      price: prod!.price,
+      category: prod!.category,
+      slug: prod!.slug,
+    }));
+
+  const activeBuildTotal = activeBuildList.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
+
+  // ESC to close
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && open) {
@@ -146,7 +367,7 @@ export default function AIChatWidget() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, setOpen]);
 
-  // Listen to external triggers to open chat with prompt (e.g. from Home page AI Builder)
+  // Listen external prompt triggers
   useEffect(() => {
     const handlePromptEvent = (e: any) => {
       const promptText = e.detail?.prompt;
@@ -183,35 +404,20 @@ export default function AIChatWidget() {
   };
 
   const handleApplyBuild = (text: string, products?: RecommendedProduct[]) => {
-    // 1. Direct high-fidelity extraction of all 8 components from the AI Advisor recommendation text
     const textComponents = extractBuildComponentsFromText(text);
     const componentsMap: Record<string, any> = { ...textComponents };
 
-    // 2. Supplement from recommended products if any slot was not captured by text parser
     if (products && products.length > 0) {
-      products.forEach(p => {
-        const nameLower = p.name.toLowerCase();
-        const catLower = (p.category_name || '').toLowerCase();
-        const catSlug = (p.category_slug || '').toLowerCase();
-
-        let slotKey = '';
-        if (catSlug === 'cpu' || nameLower.includes('cpu') || nameLower.includes('intel') || nameLower.includes('ryzen')) slotKey = 'cpu';
-        else if (catSlug === 'gpu' || catSlug === 'vga' || nameLower.includes('vga') || nameLower.includes('rtx') || nameLower.includes('rx ') || nameLower.includes('card')) slotKey = 'gpu';
-        else if (catSlug === 'ram' || nameLower.includes('ram')) slotKey = 'ram';
-        else if (catSlug === 'storage' || catSlug === 'ssd' || nameLower.includes('ssd') || nameLower.includes('hdd') || nameLower.includes('ổ cứng')) slotKey = 'storage';
-        else if (catSlug === 'mainboard' || nameLower.includes('mainboard') || nameLower.includes('bo mạch')) slotKey = 'mainboard';
-        else if (catSlug === 'psu' || nameLower.includes('psu') || nameLower.includes('nguồn')) slotKey = 'psu';
-        else if (catSlug === 'case' || nameLower.includes('case') || nameLower.includes('vỏ')) slotKey = 'case';
-        else if (catSlug === 'cooling' || nameLower.includes('tản nhiệt') || nameLower.includes('cooling')) slotKey = 'cooling';
-
-        if (slotKey && !componentsMap[slotKey]) {
+      products.forEach((p) => {
+        const slotKey = mapSlotFromText(`${p.category_slug || ''} ${p.category_name || ''} ${p.name}`);
+        if (slotKey && (!componentsMap[slotKey] || componentsMap[slotKey].id?.startsWith('ai-parsed-'))) {
           componentsMap[slotKey] = {
             key: slotKey,
             id: p.id,
             name: p.name,
             price: Number(p.price) || 0,
-            tdp: slotKey === 'cpu' ? 125 : slotKey === 'gpu' ? 250 : slotKey === 'mainboard' ? 40 : 15,
-            specs: p.category_name || 'Khớp từ tư vấn AI',
+            tdp: slotKey === 'cpu' ? 125 : slotKey === 'gpu' ? 220 : slotKey === 'mainboard' ? 45 : 15,
+            specs: p.category_name || 'Khớp từ tư vấn PCHub AI',
             image: p.image_url || DEFAULT_SLOT_IMAGES[slotKey],
             slug: p.slug,
           };
@@ -219,7 +425,6 @@ export default function AIChatWidget() {
       });
     }
 
-    // 3. Fallback to matched balanced preset for any component still missing
     const key = matchPresetKeyFromText(text);
     const rawFallbackPreset = AI_BUILD_PRESETS[key] || AI_BUILD_PRESETS['25m'];
     const lowerText = text.toLowerCase();
@@ -229,18 +434,17 @@ export default function AIChatWidget() {
     const aesthetic = lowerText.includes('trắng') || lowerText.includes('white') ? 'white' : undefined;
     const fallbackPreset = balanceSystemComponents(rawFallbackPreset, { targetGpu, targetRam, targetStorage, aesthetic });
 
-    Object.keys(fallbackPreset.components).forEach(slotKey => {
+    Object.keys(fallbackPreset.components).forEach((slotKey) => {
       if (!componentsMap[slotKey]) {
         componentsMap[slotKey] = fallbackPreset.components[slotKey];
       }
     });
 
-    // 4. Enforce 100% hardware compatibility (CPU socket matching, RAM DDR generation & PSU capacity)
     const reconciledComponents = reconcileBuildComponents(componentsMap);
 
     const dynamicPreset = {
       id: `custom-ai-${Date.now()}`,
-      title: 'Cấu hình tối ưu từ PCHub AI Advisor',
+      title: 'Cấu hình đề xuất từ PCHub AI',
       budgetLabel: fallbackPreset.budgetLabel,
       totalPrice: Object.values(reconciledComponents).reduce((acc: number, c: any) => acc + (c.price || 0), 0),
       components: reconciledComponents,
@@ -275,18 +479,16 @@ export default function AIChatWidget() {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
-    // Add user message
     const userMsg: Message = { from: 'user', text: trimmed };
-    setMessages(prev => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setLoading(true);
 
     try {
-      // Build history payload for Gemini
       const history = messages
-        .filter(m => !m.isError)
+        .filter((m) => !m.isError)
         .slice(-6)
-        .map(m => ({
+        .map((m) => ({
           role: m.from === 'user' ? ('user' as const) : ('model' as const),
           content: m.text,
         }));
@@ -294,23 +496,35 @@ export default function AIChatWidget() {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed, history }),
+        body: JSON.stringify({
+          message: trimmed,
+          history,
+          currentBuild: activeBuildList,
+        }),
       });
 
       const data = await res.json();
 
       if (data.reply) {
-        setMessages(prev => [...prev, { from: 'ai', text: data.reply, products: data.recommendedProducts }]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            from: 'ai',
+            text: data.reply,
+            products: data.recommendedProducts,
+            compatSummary: data.compatSummary || null,
+          },
+        ]);
       } else {
         throw new Error(data.error || 'API Error');
       }
     } catch (err: any) {
-      console.error('Gemini Chat error:', err);
-      setMessages(prev => [
+      console.error('PCHub AI Chat error:', err);
+      setMessages((prev) => [
         ...prev,
         {
           from: 'ai',
-          text: '⚡ PCHub AI Advisor đang cập nhật thêm dữ liệu phần cứng. Bạn có thể thử lại hoặc để lại câu hỏi cụ thể hơn nhé!',
+          text: 'PCHub AI hiện đang cập nhật dữ liệu. Bạn vui lòng thử lại sau giây lát hoặc đặt câu hỏi cụ thể hơn nhé!',
           isError: true,
         },
       ]);
@@ -322,21 +536,6 @@ export default function AIChatWidget() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     sendMessage();
-  };
-
-  const renderFormattedText = (text: string) => {
-    // Basic Markdown formatting for bold and lists
-    const lines = text.split('\n');
-    return lines.map((line, idx) => {
-      let formattedLine = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-      return (
-        <span
-          key={idx}
-          style={{ display: 'block', marginBottom: idx === lines.length - 1 ? 0 : '4px' }}
-          dangerouslySetInnerHTML={{ __html: formattedLine }}
-        />
-      );
-    });
   };
 
   return (
@@ -363,10 +562,10 @@ export default function AIChatWidget() {
           }}
         >
           <div
-            onClick={e => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
             style={{
               width: 'min(980px, calc(100vw - 32px))',
-              height: 'min(700px, calc(100vh - 120px))',
+              height: 'min(720px, calc(100vh - 110px))',
               background: '#ffffff',
               border: '1px solid #cbd5e1',
               borderRadius: '20px',
@@ -400,321 +599,302 @@ export default function AIChatWidget() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
                   }}
                 >
                   <Bot size={22} />
                 </div>
                 <div>
                   <strong style={{ display: 'block', fontSize: '15px', fontWeight: 800 }}>
-                    PCHub AI Advisor ⚡
+                    PCHub AI — Kỹ sư tư vấn phần cứng PC
                   </strong>
-                  <span
-                    style={{
-                      fontSize: '11.5px',
-                      color: '#dbeafe',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: '7px',
-                        height: '7px',
-                        borderRadius: '50%',
-                        background: '#4ade80',
-                        boxShadow: '0 0 6px #4ade80',
-                      }}
-                    />
-                    Powered by Gemini AI · Tư vấn phần cứng PC 24/7
+                  <span style={{ fontSize: '11.5px', color: '#dbeafe', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#4ade80' }} />
+                    Đồng bộ kho hàng &amp; kiểm tra tương thích thời gian thực
                   </span>
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <button
                   type="button"
                   onClick={handleClearChat}
                   title="Làm mới cuộc trò chuyện"
-                  aria-label="Làm mới cuộc trò chuyện"
                   style={{
                     color: '#fff',
                     padding: '8px',
                     cursor: 'pointer',
-                    background: 'rgba(255,255,255,0.1)',
+                    background: 'rgba(255,255,255,0.12)',
                     border: 'none',
                     borderRadius: '8px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'all 0.15s ease',
                   }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.25)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
                 >
                   <RefreshCw size={17} />
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  title="Đóng AI Advisor (ESC)"
-                  aria-label="Đóng AI Advisor"
+                  title="Đóng (ESC)"
                   style={{
                     color: '#fff',
                     padding: '8px',
                     cursor: 'pointer',
-                    background: 'rgba(255,255,255,0.1)',
+                    background: 'rgba(255,255,255,0.12)',
                     border: 'none',
                     borderRadius: '8px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'all 0.15s ease',
                   }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.8)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
                 >
                   <X size={19} />
                 </button>
               </div>
             </div>
 
-          {/* Messages Container */}
-          <div
-            ref={chatContainerRef}
-            style={{
-              flex: 1,
-              padding: '20px 24px',
-              overflowY: 'auto',
-              background: '#f8fafc',
-            }}
-          >
-            <div
-              style={{
-                maxWidth: '100%',
-                margin: '0 auto',
-                width: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-              }}
-            >
-              {messages.map((message, index) => (
-                <div
-                  key={`${message.from}-${index}`}
+            {/* Active <CURRENT_BUILD> indicator strip */}
+            {activeBuildList.length > 0 && (
+              <div
+                style={{
+                  background: '#eff6ff',
+                  borderBottom: '1px solid #bfdbfe',
+                  padding: '8px 24px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  fontSize: '12px',
+                  color: '#1e40af',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <Cpu size={14} />
+                  <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    Đang kết nối Build PC ({activeBuildList.length} linh kiện · {activeBuildTotal.toLocaleString('vi-VN')}₫)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => sendMessage('Kiểm tra tương thích cấu hình mình đang chọn trên Build PC')}
+                  disabled={loading}
                   style={{
-                    display: 'flex',
-                    justifyContent: message.from === 'user' ? 'flex-end' : 'flex-start',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    border: '1px solid #93c5fd',
+                    background: '#ffffff',
+                    color: '#1d4ed8',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {message.from === 'ai' && (
-                    <div
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '50%',
-                        background: '#0055d4',
-                        color: '#fff',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginRight: '10px',
-                        flexShrink: 0,
-                        marginTop: '2px',
-                        boxShadow: '0 2px 6px rgba(0,85,212,0.2)',
-                      }}
-                    >
-                      <Bot size={18} />
-                    </div>
-                  )}
+                  Kiểm tra ngay
+                </button>
+              </div>
+            )}
+
+            {/* Messages */}
+            <div ref={chatContainerRef} style={{ flex: 1, padding: '20px 24px', overflowY: 'auto', background: '#f8fafc' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {messages.map((message, index) => (
                   <div
+                    key={`${message.from}-${index}`}
                     style={{
-                      maxWidth: '82%',
-                      padding: '12px 16px',
-                      borderRadius:
-                        message.from === 'user' ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
-                      background: message.from === 'user' ? 'linear-gradient(135deg, #0055d4, #1d4ed8)' : '#ffffff',
-                      color: message.from === 'user' ? '#ffffff' : '#1e293b',
-                      border: message.from === 'user' ? 'none' : '1px solid #e2e8f0',
-                      fontSize: '13.5px',
-                      lineHeight: '1.6',
-                      boxShadow: message.from === 'user' ? '0 4px 12px rgba(0,85,212,0.25)' : '0 2px 8px rgba(0,0,0,0.04)',
+                      display: 'flex',
+                      justifyContent: message.from === 'user' ? 'flex-end' : 'flex-start',
                     }}
                   >
-                    {renderFormattedText(message.text)}
+                    {message.from === 'ai' && (
+                      <div
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '50%',
+                          background: '#0055d4',
+                          color: '#fff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginRight: '10px',
+                          flexShrink: 0,
+                          marginTop: '2px',
+                        }}
+                      >
+                        <Bot size={18} />
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        maxWidth: message.from === 'user' ? '78%' : '86%',
+                        padding: '12px 16px',
+                        borderRadius: message.from === 'user' ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
+                        background: message.from === 'user' ? 'linear-gradient(135deg, #0055d4, #1d4ed8)' : '#ffffff',
+                        color: message.from === 'user' ? '#ffffff' : '#1e293b',
+                        border: message.from === 'user' ? 'none' : '1px solid #e2e8f0',
+                        fontSize: '13.5px',
+                        lineHeight: '1.6',
+                        boxShadow: message.from === 'user' ? '0 4px 12px rgba(0,85,212,0.22)' : '0 2px 8px rgba(0,0,0,0.04)',
+                      }}
+                    >
+                      {message.from === 'user' ? (
+                        <span style={{ whiteSpace: 'pre-wrap' }}>{message.text}</span>
+                      ) : (
+                        renderFormattedText(message.text)
+                      )}
 
-                    {/* Interactive Recommended Products Cards */}
-                    {message.products && message.products.length > 0 && (
-                      <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          🛒 Sản phẩm gợi ý tại PCHub:
-                        </div>
+                      {/* Compat Summary Badge Strip when verified via check_build / COMPAT_REPORT */}
+                      {message.from === 'ai' && message.compatSummary && !message.compatSummary.isEmpty && (
                         <div
                           style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                            gap: '10px',
+                            marginTop: '12px',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            background: message.compatSummary.errors.length > 0 ? '#fef2f2' : '#f0fdf4',
+                            border: `1px solid ${message.compatSummary.errors.length > 0 ? '#fecaca' : '#bbf7d0'}`,
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '8px 14px',
+                            fontSize: '11.5px',
+                            color: '#1e293b',
                           }}
                         >
-                          {message.products.map(prod => (
-                            <div
-                              key={prod.id}
-                              onClick={() => { setOpen(false); router.push(`/product/${prod.slug}`); }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                padding: '10px 12px',
-                                background: '#f8fafc',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: '10px',
-                                cursor: 'pointer',
-                                transition: 'all 0.15s ease',
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.borderColor = '#3b82f6'}
-                              onMouseLeave={e => e.currentTarget.style.borderColor = '#e2e8f0'}
-                            >
-                              <img
-                                src={prod.image_url}
-                                alt={prod.name}
-                                style={{ width: '46px', height: '46px', objectFit: 'contain', borderRadius: '6px', background: '#fff', padding: '2px', border: '1px solid #f1f5f9' }}
-                              />
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {prod.name}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 800, color: message.compatSummary.errors.length > 0 ? '#dc2626' : '#15803d' }}>
+                            {message.compatSummary.errors.length > 0 ? <AlertTriangle size={14} /> : <ShieldCheck size={14} />}
+                            {message.compatSummary.errors.length > 0
+                              ? `${message.compatSummary.errors.length} lỗi tương thích`
+                              : 'Đã xác nhận đạt tương thích'}
+                          </span>
+                          <span>
+                            Công suất ước tính: <strong>~{message.compatSummary.estimatedWattage}W</strong> (PSU ≥ {message.compatSummary.recommendedPsu}W)
+                          </span>
+                          <span>
+                            Tổng từ báo cáo: <strong>{message.compatSummary.totalPrice.toLocaleString('vi-VN')}₫</strong>
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Recommended Products Cards */}
+                      {message.products && message.products.length > 0 && (
+                        <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <div style={{ fontSize: '12px', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            🛒 Linh kiện trong kho PCHub:
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '10px' }}>
+                            {message.products.map((prod) => (
+                              <div
+                                key={prod.id}
+                                onClick={() => {
+                                  setOpen(false);
+                                  router.push(`/product/${prod.slug}`);
+                                }}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '10px',
+                                  padding: '10px 12px',
+                                  background: '#f8fafc',
+                                  border: '1px solid #e2e8f0',
+                                  borderRadius: '10px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <img
+                                  src={prod.image_url}
+                                  alt={prod.name}
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    objectFit: 'contain',
+                                    borderRadius: '6px',
+                                    background: '#fff',
+                                    padding: '2px',
+                                    border: '1px solid #f1f5f9',
+                                  }}
+                                />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {prod.name}
+                                  </div>
+                                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#ef4444', marginTop: '2px' }}>
+                                    {prod.price ? `${prod.price.toLocaleString('vi-VN')}₫` : 'Liên hệ'}
+                                  </div>
                                 </div>
-                                <div style={{ fontSize: '12px', fontWeight: 800, color: '#ef4444', marginTop: '2px' }}>
-                                  {prod.price ? `${prod.price.toLocaleString('vi-VN')}₫` : 'Liên hệ'}
-                                </div>
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                                 <button
                                   type="button"
                                   onClick={(e) => handleAddToCart(e, prod)}
-                                  title="Thêm nhanh vào giỏ hàng"
                                   style={{
                                     fontSize: '11px',
                                     fontWeight: 700,
                                     color: addedId === prod.id ? '#16a34a' : '#2563eb',
                                     background: addedId === prod.id ? '#dcfce7' : '#eff6ff',
                                     border: addedId === prod.id ? '1px solid #86efac' : '1px solid #bfdbfe',
-                                    padding: '4px 7px',
+                                    padding: '4px 8px',
                                     borderRadius: '6px',
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',
                                     gap: '3px',
-                                    transition: 'all 0.15s ease',
+                                    flexShrink: 0,
                                   }}
                                 >
-                                  {addedId === prod.id ? (
-                                    <>
-                                      <Check size={12} />
-                                      <span>Đã thêm</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <ShoppingCart size={12} />
-                                      <span>+ Giỏ</span>
-                                    </>
-                                  )}
+                                  {addedId === prod.id ? <Check size={12} /> : <ShoppingCart size={12} />}
+                                  <span>{addedId === prod.id ? 'Đã thêm' : '+ Giỏ'}</span>
                                 </button>
-                                <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569', background: '#f1f5f9', padding: '4px 7px', borderRadius: '6px' }}>
-                                  Xem →
-                                </span>
                               </div>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {message.from === 'ai' && index > 0 && (() => {
-                      const txt = (message.text || '').toLowerCase();
-                      let isBuild = false;
-                      if (message.products && message.products.length >= 2) {
-                        const pcSlots = new Set<string>();
-                        for (const p of message.products) {
-                          const cat = ((p.category_slug || '') + ' ' + (p.category_name || '')).toLowerCase();
-                          const n = (p.name || '').toLowerCase();
-                          if (cat.includes('cpu') || n.includes('intel core') || n.includes('ryzen')) pcSlots.add('cpu');
-                          if (cat.includes('gpu') || cat.includes('vga') || n.includes('rtx ') || n.includes('gtx ') || n.includes('rx ') || n.includes('radeon')) pcSlots.add('gpu');
-                          if (cat.includes('main') || n.includes('bo mạch') || n.includes('b760') || n.includes('z790') || n.includes('b650') || n.includes('a620')) pcSlots.add('main');
-                          if (cat.includes('ram') || n.includes('ddr4') || n.includes('ddr5')) pcSlots.add('ram');
-                          if (cat.includes('psu') || n.includes('nguồn máy tính')) pcSlots.add('psu');
-                          if (cat.includes('case') || n.includes('vỏ case')) pcSlots.add('case');
-                          if (cat.includes('cooling') || n.includes('tản nhiệt')) pcSlots.add('cooling');
-                          if (cat.includes('ssd') || cat.includes('storage') || n.includes('ổ cứng')) pcSlots.add('storage');
-                        }
-                        if (pcSlots.size >= 2) isBuild = true;
-                      }
-                      if (!isBuild) {
-                        const hasBuildKeywords = txt.includes('cấu hình') || txt.includes('build pc') || txt.includes('dàn pc') || txt.includes('bộ pc');
-                        const hasHardwareKeywords = (txt.includes('cpu') || txt.includes('vi xử lý')) && (txt.includes('main') || txt.includes('vga') || txt.includes('card đồ họa') || txt.includes('ram'));
-                        if (hasBuildKeywords && hasHardwareKeywords) isBuild = true;
-                      }
-
-                      if (!isBuild) return null;
-
-                      return (
-                        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #cbd5e1' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleApplyBuild(message.text, message.products)}
-                            style={{
-                              width: '100%',
-                              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                              color: '#ffffff',
-                              border: 'none',
-                              borderRadius: '8px',
-                              padding: '10px 16px',
-                              fontSize: '13px',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '6px',
-                              boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
-                              transition: 'all 0.15s ease',
-                            }}
-                          >
-                            <Sparkles size={15} />
-                            <span>⚡ Áp Dụng Cấu Hình Này Vào PC Builder →</span>
-                          </button>
-                        </div>
-                      );
-                    })()}
+                      {/* Apply Build to PC Builder */}
+                      {message.from === 'ai' &&
+                        index > 0 &&
+                        (Object.keys(extractBuildComponentsFromText(message.text)).length >= 3 ||
+                          (message.products && message.products.length >= 4)) && (
+                          <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #cbd5e1' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleApplyBuild(message.text, message.products)}
+                              style={{
+                                width: '100%',
+                                background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: '8px',
+                                padding: '10px 16px',
+                                fontSize: '13px',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '6px',
+                              }}
+                            >
+                              <Sparkles size={15} />
+                              <span>⚡ Áp Dụng Cấu Hình Này Vào PC Builder →</span>
+                            </button>
+                          </div>
+                        )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
 
-              {loading && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '13px', paddingLeft: '42px' }}>
-                  <Loader2 size={16} className="animate-spin" style={{ color: '#0055d4' }} />
-                  <span>Gemini AI đang phân tích dữ liệu phần cứng & tính toán độ tương thích...</span>
-                </div>
-              )}
+                {loading && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '13px', paddingLeft: '42px' }}>
+                    <Loader2 size={16} className="animate-spin" style={{ color: '#0055d4' }} />
+                    <span>PCHub AI đang đối chiếu kho hàng &amp; kiểm tra tương thích...</span>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Quick Questions Chips & Input Form */}
-          <div style={{ padding: '14px 24px', borderTop: '1px solid #e2e8f0', background: '#fff', flexShrink: 0 }}>
-            <div style={{ maxWidth: '100%', margin: '0 auto', width: '100%' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '8px',
-                  overflowX: 'auto',
-                  paddingBottom: '8px',
-                  marginBottom: '8px',
-                  scrollbarWidth: 'none',
-                }}
-              >
-                {QUICK_QUESTIONS.map(question => (
+            {/* Quick chips & Input */}
+            <div style={{ padding: '14px 24px', borderTop: '1px solid #e2e8f0', background: '#fff', flexShrink: 0 }}>
+              <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '8px', scrollbarWidth: 'none' }}>
+                {QUICK_QUESTIONS.map((question) => (
                   <button
                     key={question}
                     type="button"
@@ -730,7 +910,6 @@ export default function AIChatWidget() {
                       fontSize: '12px',
                       fontWeight: 600,
                       cursor: loading ? 'not-allowed' : 'pointer',
-                      transition: 'all 0.15s',
                     }}
                   >
                     {question}
@@ -744,9 +923,8 @@ export default function AIChatWidget() {
                   className="ai-chat-input"
                   autoComplete="off"
                   value={input}
-                  onChange={event => setInput(event.target.value)}
-                  placeholder="Hỏi AI về CPU, VGA, PSU, tư vấn cấu hình PC theo ngân sách..."
-                  aria-label="Nhập câu hỏi cho AI Advisor"
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder="Hỏi PCHub AI về build PC theo nhu cầu/ngân sách, so sánh hãng hoặc kiểm tra tương thích..."
                   disabled={loading}
                   style={{
                     flex: 1,
@@ -757,12 +935,8 @@ export default function AIChatWidget() {
                     fontSize: '13.5px',
                     outline: 'none',
                     color: '#0f172a',
-                    caretColor: '#2563eb',
                     background: loading ? '#f8fafc' : '#ffffff',
-                    boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.03)',
                   }}
-                  onFocus={e => e.currentTarget.style.borderColor = '#2563eb'}
-                  onBlur={e => e.currentTarget.style.borderColor = '#cbd5e1'}
                 />
                 <button
                   type="submit"
@@ -779,8 +953,6 @@ export default function AIChatWidget() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: loading || !input.trim() ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.2s',
-                    boxShadow: loading || !input.trim() ? 'none' : '0 4px 12px rgba(0,85,212,0.3)',
                   }}
                 >
                   {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
@@ -789,10 +961,9 @@ export default function AIChatWidget() {
             </div>
           </div>
         </div>
-      </div>
-    )}
+      )}
 
-      {/* Floating Toggle Icon */}
+      {/* Floating Button */}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -814,7 +985,6 @@ export default function AIChatWidget() {
           cursor: 'pointer',
           boxShadow: '0 8px 24px rgba(0,85,212,.4)',
           border: '2px solid #ffffff',
-          transition: 'transform 0.2s ease',
         }}
       >
         {open ? <ChevronDown size={24} /> : <MessageCircle size={24} />}
@@ -822,4 +992,3 @@ export default function AIChatWidget() {
     </>
   );
 }
-

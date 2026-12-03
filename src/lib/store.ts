@@ -163,6 +163,7 @@ export const useAuthStore = create<AuthStore>()(
           useWishlistStore.getState().clearWishlist();
           localStorage.removeItem('pchub-profile-extra');
           localStorage.removeItem('pchub-auth');
+          localStorage.removeItem('pchub-orders');
           document.cookie = 'pchub-user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
           document.cookie = 'pchub-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
           document.cookie = 'nks_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
@@ -523,116 +524,73 @@ if (typeof window !== 'undefined') {
 }
 
 // ==================== ORDER STORE ====================
+function isLegacyExternalOrder(o: any): boolean {
+  if (!o) return true;
+  if (o.wooOrderId) return true;
+  const idStr = String(o.id || '');
+  if (/^ORD-\d{1,5}$/i.test(idStr)) return true;
+  const prodText = (o.products || [])
+    .map((p: any) => String(p?.name || '').toLowerCase())
+    .join(' ');
+  if (
+    prodText.includes('đăng ký tên miền') ||
+    prodText.includes('hosting') ||
+    prodText.includes('vps')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 interface OrderStore {
   orders: any[];
   addOrder: (order: any) => void;
   updateOrderStatus: (orderId: string, status: string, statusLabel: string) => void;
   updateOrderWooId: (orderId: string, wooOrderId: number) => void;
-  syncWooOrders: (wooOrders: any[], currentUserEmail?: string, currentUserPhone?: string) => void;
+  syncWooOrders: (dbOrders: any[], currentUserEmail?: string, currentUserPhone?: string) => void;
 }
 
 export const useOrderStore = create<OrderStore>()(
   persist(
     (set, get) => ({
       orders: [],
-      addOrder: (order) => set({ orders: [order, ...get().orders] }),
+      addOrder: (order) => set({ orders: [order, ...get().orders.filter((o) => !isLegacyExternalOrder(o))] }),
       updateOrderStatus: (orderId, status, statusLabel) =>
         set({
-          orders: get().orders.map(o =>
+          orders: get().orders.map((o) =>
             o.id === orderId ? { ...o, status, statusLabel } : o
-          )
+          ),
         }),
-      updateOrderWooId: (orderId, wooOrderId) =>
-        set({
-          orders: get().orders.map(o =>
-            o.id === orderId ? { ...o, wooOrderId } : o
-          )
-        }),
-      syncWooOrders: (wooOrders: any[], currentUserEmail?: string, currentUserPhone?: string) => {
-        const currentOrders = get().orders;
+      updateOrderWooId: (_orderId, _wooOrderId) => {},
+      syncWooOrders: (dbOrders: any[], currentUserEmail?: string, currentUserPhone?: string) => {
+        const cleanDbOrders = Array.isArray(dbOrders) ? dbOrders : [];
+        const dbIds = new Set(cleanDbOrders.map((o) => String(o.id || o.code)));
         const normEmail = (currentUserEmail || '').toLowerCase().trim();
         const normPhone = (currentUserPhone || '').replace(/\D/g, '');
 
-        // 1. Purge foreign orders that explicitly belong to other users
-        const validLocalOrders = (normEmail || normPhone)
-          ? currentOrders.filter(o => {
-              const bEmail = (o.buyer?.email || o.shippingAddress?.email || '').toLowerCase().trim();
-              const bPhone = (o.buyer?.phone || o.shippingAddress?.phone || '').replace(/\D/g, '');
-              
-              if (normEmail && (bEmail === normEmail || bEmail.includes(normEmail))) return true;
-              if (normPhone && normPhone.length >= 8 && (bPhone.includes(normPhone) || normPhone.includes(bPhone))) return true;
-              if (!bEmail && !bPhone) return true; // Anonymous / local order
-              return false;
-            })
-          : currentOrders;
-
-        if (!Array.isArray(wooOrders) || wooOrders.length === 0) {
-          set({ orders: validLocalOrders });
-          return;
-        }
-
-        const matchedWooIds = new Set<number>();
-
-        // 2. Update existing local orders with fresh WooCommerce status
-        const updatedOrders = validLocalOrders.map(localOrder => {
-          const localTotal = Math.round(Number(localOrder.total) || 0);
-          const localFirstProduct = (localOrder.products?.[0]?.name || '').toLowerCase().trim();
-
-          const match = wooOrders.find(w => {
-            if (localOrder.wooOrderId && localOrder.wooOrderId === w.wooOrderId) return true;
-            if (localOrder.id === w.id || localOrder.id === `ORD-${w.wooOrderId}`) return true;
-            if (Math.abs(w.total - localTotal) < 1000) {
-              if (localFirstProduct && w.productNames?.length > 0) {
-                return w.productNames.some((pn: string) =>
-                  pn.includes(localFirstProduct.substring(0, 10)) ||
-                  localFirstProduct.includes(pn.substring(0, 10))
-                );
-              }
-              return true;
-            }
-            return false;
-          });
-
-          if (match) {
-            matchedWooIds.add(match.wooOrderId);
-            return {
-              ...localOrder,
-              status: match.status,
-              statusLabel: match.statusLabel,
-              wooOrderId: match.wooOrderId,
-              paymentMethodLabel: match.paymentMethodLabel || localOrder.paymentMethodLabel,
-              buyer: localOrder.buyer || match.buyer,
-              shippingAddress: localOrder.shippingAddress || match.shippingAddress
-            };
-          }
-          return localOrder;
+        // Keep only non-legacy local orders created by this user that aren't already in cleanDbOrders
+        const cleanLocal = get().orders.filter((o) => {
+          if (isLegacyExternalOrder(o)) return false;
+          if (dbIds.has(String(o.id))) return false;
+          if (!normEmail && !normPhone) return true;
+          const bEmail = (o.buyer?.email || o.shippingAddress?.email || '').toLowerCase().trim();
+          const bPhone = (o.buyer?.phone || o.shippingAddress?.phone || '').replace(/\D/g, '');
+          if (normEmail && bEmail === normEmail) return true;
+          if (normPhone && normPhone.length >= 8 && bPhone === normPhone) return true;
+          return false;
         });
 
-        // 3. Append WooCommerce orders belonging to this user that aren't yet in local store
-        const newWooOrders = wooOrders
-          .filter(w => !matchedWooIds.has(w.wooOrderId) && !updatedOrders.some(o => o.wooOrderId === w.wooOrderId || o.id === w.id || o.id === `ORD-${w.wooOrderId}`))
-          .map(w => ({
-            id: w.id || `ORD-${w.wooOrderId}`,
-            wooOrderId: w.wooOrderId,
-            date: w.date,
-            status: w.status,
-            statusLabel: w.statusLabel,
-            total: w.total,
-            shippingFee: w.shippingFee || 0,
-            paymentMethodLabel: w.paymentMethodLabel,
-            buyer: w.buyer || {
-              name: w.shippingAddress?.name || 'Khách hàng',
-              phone: w.shippingAddress?.phone || '',
-              email: w.shippingAddress?.email || normEmail,
-            },
-            shippingAddress: w.shippingAddress,
-            products: w.products
-          }));
-
-        set({ orders: [...newWooOrders, ...updatedOrders] });
+        set({ orders: [...cleanDbOrders, ...cleanLocal] });
       },
     }),
-    { name: 'pchub-orders' }
+    {
+      name: 'pchub-orders',
+      onRehydrateStorage: () => (state) => {
+        if (state && Array.isArray(state.orders)) {
+          state.orders = state.orders.filter((o) => !isLegacyExternalOrder(o));
+        }
+      },
+    }
   )
 );
 

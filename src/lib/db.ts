@@ -136,7 +136,7 @@ export async function getProducts(filter: ProductsFilter) {
     let query = supabase
       .from('products')
       .select(
-        'id, name, slug, sku, price, sale_price, stock, specs, images, description, is_hot, is_active, category:categories(id, name, slug), brand:brands(id, name, slug)',
+        'id, name, slug, sku, price, sale_price, stock, warranty_months, specs, images, description, is_hot, is_active, category:categories(id, name, slug), brand:brands(id, name, slug)',
         { count: 'exact' }
       )
       .eq('is_active', true);
@@ -258,6 +258,7 @@ export async function getProducts(filter: ProductsFilter) {
         originalPrice: price,
         sale_price: salePrice,
         stock: Number(p.stock ?? 10),
+        warranty_months: Number(p.warranty_months ?? 36),
         specs: p.specs || {},
         images: images,
         image_url: mainImage,

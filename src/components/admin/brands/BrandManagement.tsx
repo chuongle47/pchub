@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Building2,
@@ -10,7 +10,7 @@ import {
   X,
   Save,
   Loader2,
-  Globe,
+  Upload,
 } from 'lucide-react';
 import {
   createBrandAction,
@@ -43,6 +43,7 @@ function generateSlug(text: string): string {
 
 export function BrandManagement({ brands }: Props) {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -51,6 +52,7 @@ export function BrandManagement({ brands }: Props) {
   const [logoUrl, setLogoUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
 
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +80,47 @@ export function BrandManagement({ brands }: Props) {
     setName(val);
     if (!editingId) {
       setSlug(generateSlug(val));
+    }
+  };
+
+  const handleUploadLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      setError('Ảnh logo quá lớn (tối đa 3MB).');
+      return;
+    }
+
+    setUploadingLogo(true);
+    setError(null);
+    try {
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dataUrl,
+          folder: 'brands',
+          slug: slug || generateSlug(name) || 'brand',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.url) {
+        setError(data?.message || 'Không thể tải ảnh logo lên.');
+        return;
+      }
+      setLogoUrl(data.url);
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi tải ảnh logo.');
+    } finally {
+      setUploadingLogo(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -161,52 +204,58 @@ export function BrandManagement({ brands }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {brands.map((b) => (
-              <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
-                <td className="px-5 py-4 font-semibold text-slate-900 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center overflow-hidden flex-shrink-0 p-1.5 shadow-xs">
-                    {b.logo_url ? (
-                      <img src={b.logo_url} alt={b.name} className="w-full h-full object-contain" />
-                    ) : (
-                      <Building2 className="w-5 h-5 text-slate-400" />
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-sm font-bold text-slate-900">{b.name}</span>
-                  </div>
-                </td>
-                <td className="px-5 py-4 font-mono text-xs text-slate-500">{b.slug}</td>
-                <td className="px-5 py-4 text-center">
-                  <span
-                    className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      b.is_active
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                        : 'bg-slate-100 text-slate-600 border border-slate-200'
-                    }`}
-                  >
-                    {b.is_active ? 'Hoạt động' : 'Ẩn'}
-                  </span>
-                </td>
-                <td className="px-5 py-4 text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      onClick={() => openEditModal(b)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                      title="Chỉnh sửa"
+            {brands.map((b) => {
+              const effectiveLogo = b.logo_url || `/images/brands/${b.slug}.svg`;
+              return (
+                <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="px-5 py-4 font-semibold text-slate-900 flex items-center gap-4">
+                    <div className="w-20 h-11 rounded-xl bg-slate-900/5 border border-slate-200/80 flex items-center justify-center overflow-hidden flex-shrink-0 p-1 shadow-xs">
+                      <img
+                        src={effectiveLogo}
+                        alt={b.name}
+                        className="w-full h-full object-contain rounded-lg"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <span className="text-sm font-bold text-slate-900">{b.name}</span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-4 font-mono text-xs text-slate-500">{b.slug}</td>
+                  <td className="px-5 py-4 text-center">
+                    <span
+                      className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        b.is_active
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                      }`}
                     >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(b.id, b.name)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                      title="Xóa"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      {b.is_active ? 'Hoạt động' : 'Ẩn'}
+                    </span>
+                  </td>
+                  <td className="px-5 py-4 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => openEditModal(b)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                        title="Chỉnh sửa"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(b.id, b.name)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Xóa"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -262,16 +311,44 @@ export function BrandManagement({ brands }: Props) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  URL Logo hãng
-                </label>
-                <input
-                  type="url"
-                  value={logoUrl}
-                  onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="https://example.com/logo.png"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Logo thương hiệu (URL hoặc Tải ảnh lên)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadingLogo}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer disabled:opacity-60"
+                  >
+                    {uploadingLogo ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                    <span>{uploadingLogo ? 'Đang tải...' : 'Chọn ảnh từ máy'}</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={handleUploadLogoFile}
+                    className="hidden"
+                  />
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 p-1">
+                    {logoUrl ? (
+                      <img src={logoUrl} alt="Preview" className="w-full h-full object-contain" />
+                    ) : (
+                      <Building2 className="w-4 h-4 text-slate-400" />
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    placeholder="https://... hoặc /images/brands/asus.svg"
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
               </div>
 
               <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
@@ -294,7 +371,7 @@ export function BrandManagement({ brands }: Props) {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || uploadingLogo}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-60 transition-colors"
                 >
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}

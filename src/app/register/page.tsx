@@ -170,6 +170,12 @@ export default function RegisterPage() {
     try {
       setLoading(true);
       setError('');
+      const statusRes = await fetch('/api/auth/oauth-status', { cache: 'no-store' });
+      const statusData = await statusRes.json();
+      if (!statusData?.googleEnabled) {
+        setError('Cổng đăng nhập Google trên Supabase Auth hiện chưa được kích hoạt (Provider Google = OFF). Vui lòng bật Google OAuth trong Supabase Dashboard → Authentication → Providers → Google, hoặc sử dụng đăng nhập / đăng ký bằng Email.');
+        return;
+      }
       const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : '';
       const { data, error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider,
