@@ -338,7 +338,6 @@ ${compatReportText}
                 },
                 required: ['ids'],
               },
-              required: ['product_ids'],
             },
             {
               name: 'get_product',
@@ -351,10 +350,9 @@ ${compatReportText}
                 required: ['id'],
               },
             },
-          },
-        ],
-      },
-    ]
+          ],
+        },
+      ]
     : undefined;
 
   for (const model of candidateModels) {
