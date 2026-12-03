@@ -7,6 +7,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import {
   CatalogProduct,
   CompatRuleRow,
+  buildUserStateSummary,
   checkBuild,
   extractDdrType,
   extractSocket,
@@ -17,6 +18,7 @@ import {
   formatCurrentBuild,
   formatReport,
   formatSpecsSummary,
+  parsePchubActionIds,
 } from '@/lib/compatibility';
 
 export const dynamic = 'force-dynamic';
@@ -357,16 +359,19 @@ export async function POST(request: NextRequest) {
     const initialCompatReport = checkBuild(currentBuildProducts, compatRules);
     const currentBuildText = formatCurrentBuild(currentBuildProducts);
     const compatReportText = formatReport(initialCompatReport);
+    const userState = buildUserStateSummary(message.trim(), Array.isArray(history) ? history : [], currentBuildProducts);
 
     // 5. Filter <CATALOG> to be compatible with <CURRENT_BUILD> & budget-matched across all 8 PC slots
     const compatibleCatalog = filterCatalogForCurrentBuild(allProducts, currentBuildProducts);
     const promptCatalogProducts = selectRepresentativeCatalog(compatibleCatalog, intent, message.trim(), 135);
     const catalogContext = formatCatalogForPrompt(promptCatalogProducts);
 
-    // 6. Ask Gemini PCHub AI Advisor (with check_build tool & verified local budget optimizer)
+    // 6. Ask Gemini PCHub AI Advisor (with search_products, check_build, get_product tools & multi-turn memory)
     const advisorResult = await askGeminiPCHubAdvisor(message.trim(), history, catalogContext, intent, {
       currentBuildText,
       compatReportText,
+      userStateText: userState.text,
+      userState,
       catalogProducts: promptCatalogProducts,
       fullCatalogProducts: compatibleCatalog,
       compatRules,
@@ -374,16 +379,28 @@ export async function POST(request: NextRequest) {
       initialCompatReport,
     });
 
-    // 7. Resolve Recommended Product Cards strictly from Real Catalog
+    // 7. Resolve Recommended Product Cards strictly from Real Catalog & pchub-action IDs
     const replyLower = (advisorResult.text || '').toLowerCase();
+    const actionIds = advisorResult.actionIds?.length ? advisorResult.actionIds : parsePchubActionIds(advisorResult.text || '');
+    const actionMatchedProducts = actionIds
+      .map((id) => byId.get(String(id)) || bySlug.get(String(id)))
+      .filter(Boolean) as CatalogProduct[];
+
+    const buildProductsResolved =
+      actionMatchedProducts.length >= 4
+        ? actionMatchedProducts
+        : advisorResult.verifiedBuildProducts && advisorResult.verifiedBuildProducts.length > 0
+        ? advisorResult.verifiedBuildProducts
+        : [];
+
     const isBuildQuery =
       intent.isPcBuild ||
       /build|cấu hình|lắp máy/i.test(lowerMessage) ||
-      Boolean(advisorResult.verifiedBuildProducts?.length);
+      buildProductsResolved.length > 0;
 
     let recommendedProducts: any[] = [];
-    if (advisorResult.verifiedBuildProducts && advisorResult.verifiedBuildProducts.length > 0) {
-      recommendedProducts = advisorResult.verifiedBuildProducts.slice(0, 8).map(mapRecommendedProduct);
+    if (buildProductsResolved.length > 0) {
+      recommendedProducts = buildProductsResolved.slice(0, 8).map(mapRecommendedProduct);
     } else {
       const recScored = promptCatalogProducts
         .map((p) => {
@@ -420,13 +437,16 @@ export async function POST(request: NextRequest) {
     }
 
     const activeReport =
-      advisorResult.verifiedCompatReport || (!initialCompatReport.isEmpty ? initialCompatReport : null);
+      buildProductsResolved.length > 0
+        ? checkBuild(buildProductsResolved, compatRules)
+        : advisorResult.verifiedCompatReport || (!initialCompatReport.isEmpty ? initialCompatReport : null);
 
     return NextResponse.json(
       {
         reply: advisorResult.text,
         modelUsed: advisorResult.modelUsed,
         recommendedProducts,
+        actionIds: actionIds.length > 0 ? actionIds : buildProductsResolved.map((p) => String(p.id)),
         compatSummary: activeReport,
         timestamp: new Date().toISOString(),
       },

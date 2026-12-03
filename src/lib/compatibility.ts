@@ -478,6 +478,172 @@ export function filterCatalogForCurrentBuild(
   });
 }
 
+export function formatVnd(amount: number): string {
+  return `${Math.round(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
+}
+
+export interface UserStateSummary {
+  text: string;
+  budget?: number;
+  previousBudget?: number;
+  workload?: string;
+  softwareOrGames: string[];
+  monitor?: string;
+  reusableParts: string[];
+  preferredCpuBrand?: 'intel' | 'amd';
+  preferredBrands: string[];
+  avoidedBrands: string[];
+  lastBuildIds: string[];
+}
+
+export function parsePchubActionIds(text: string): string[] {
+  if (!text) return [];
+  const matches = [...text.matchAll(/```pchub-action\s*([\s\S]*?)```/gi)];
+  for (let i = matches.length - 1; i >= 0; i--) {
+    try {
+      const parsed = JSON.parse(matches[i][1].trim());
+      if (parsed && parsed.type === 'add_to_build' && Array.isArray(parsed.ids)) {
+        return parsed.ids.map((x: any) => String(x)).filter(Boolean);
+      }
+    } catch {
+      // ignore invalid JSON block
+    }
+  }
+  return [];
+}
+
+export function buildUserStateSummary(
+  currentMessage: string,
+  history: Array<{ role: string; content?: string; text?: string }> = [],
+  currentBuild: CatalogProduct[] = []
+): UserStateSummary {
+  const userTurns = [
+    ...history
+      .filter((h) => h.role === 'user')
+      .map((h) => String(h.content || h.text || '')),
+    currentMessage,
+  ].filter(Boolean);
+
+  let budget: number | undefined;
+  let previousBudget: number | undefined;
+  let workload: string | undefined;
+  const softwareSet = new Set<string>();
+  let monitor: string | undefined;
+  const reusableParts = new Set<string>();
+  let preferredCpuBrand: 'intel' | 'amd' | undefined;
+  const preferredBrands = new Set<string>();
+  const avoidedBrands = new Set<string>();
+
+  const extractBudgetFromText = (t: string): number | undefined => {
+    const mRange = t.match(/(\d+)\s*[-–đến]+\s*(\d+)\s*(tr|triệu|m|củ)/i);
+    if (mRange) return Number(mRange[2]) * 1000000;
+    const mSingle = t.match(/(\d+(?:[.,]\d+)?)\s*(tr|triệu|m|củ)/i);
+    if (mSingle) {
+      const val = Math.round(parseFloat(mSingle[1].replace(',', '.')) * 1000000);
+      if (val >= 1000000) return val;
+    }
+    return undefined;
+  };
+
+  const KNOWN_BRANDS = ['asus', 'msi', 'gigabyte', 'asrock', 'intel', 'amd', 'nvidia', 'galax', 'zotac', 'corsair', 'gskill', 'kingston', 'samsung', 'wd', 'seagate', 'nzxt', 'deepcool', 'coolermaster', 'seasonic', 'fsp', 'thermalright', 'powercolor', 'sapphire', 'colorfull', 'palit', 'inno3d'];
+
+  for (const turn of userTurns) {
+    const low = turn.toLowerCase();
+
+    const foundBudget = extractBudgetFromText(low);
+    if (foundBudget) {
+      if (budget && budget !== foundBudget) previousBudget = budget;
+      budget = foundBudget;
+    }
+
+    if (/blender|3ds\s*max|v-?ray|unreal|sketchup|lumion|enscape|3d|render/i.test(low)) workload = 'Đồ họa 3D / Render';
+    else if (/premiere|davinci|after\s*effects|dựng\s*phim|video/i.test(low)) workload = 'Dựng video / Motion Graphics';
+    else if (/\bai\b|llm|machine learning|học máy|cuda|deep learning/i.test(low)) workload = 'AI / Machine Learning';
+    else if (/photoshop|illustrator|2d|đồ họa/i.test(low)) workload = 'Đồ họa 2D';
+    else if (/docker|máy ảo|android|lập trình|code|dev/i.test(low)) workload = 'Lập trình / Dev';
+    else if (/python|pandas|data|dữ liệu|nas|lưu trữ|server/i.test(low)) workload = 'Dữ liệu / NAS / Máy chủ';
+    else if (/văn phòng|học tập|kế toán|excel|word|nhẹ/i.test(low)) workload = 'Văn phòng / Học tập';
+    else if (/valorant|cs2|lol|lmht|dota|esports|aaa|game|gaming|chơi game|stream/i.test(low)) workload = 'Gaming';
+
+    for (const sw of ['Valorant', 'CS2', 'LMHT', 'Dota 2', 'Cyberpunk', 'Black Myth Wukong', 'GTA V', 'PUBG', 'Blender', '3ds Max', 'V-Ray', 'Unreal', 'SketchUp', 'Premiere', 'DaVinci Resolve', 'After Effects', 'Photoshop', 'Illustrator', 'Docker', 'Python', 'Excel', 'LLM']) {
+      if (low.includes(sw.toLowerCase())) softwareSet.add(sw);
+    }
+
+    const monMatch = turn.match(/(4k|1440p|2k|1080p|full\s*hd|60hz|120hz|144hz|165hz|240hz|360hz)/gi);
+    if (monMatch) monitor = Array.from(new Set(monMatch.map((x) => x.toUpperCase()))).join(' ');
+
+    if (/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^.\n]{0,60}/i.test(low)) {
+      const m = turn.match(/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^.\n]{0,60}/i);
+      if (m) reusableParts.add(m[0].trim());
+    }
+
+    if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:intel)/i.test(low)) {
+      preferredCpuBrand = 'intel';
+    }
+    if (/\b(amd|ryzen|athlon)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:amd|ryzen)/i.test(low)) {
+      preferredCpuBrand = 'amd';
+    }
+
+    for (const b of KNOWN_BRANDS) {
+      const avoidRe = new RegExp(`(?:né|tránh|không\\s*(?:lấy|dùng|thích|mua)|bỏ)\\s+${b}\\b`, 'i');
+      if (avoidRe.test(low)) {
+        avoidedBrands.add(b.toUpperCase());
+        preferredBrands.delete(b.toUpperCase());
+      } else if (new RegExp(`(?:thích|ưu tiên|chọn|lấy)\\s+${b}\\b`, 'i').test(low)) {
+        preferredBrands.add(b.toUpperCase());
+        avoidedBrands.delete(b.toUpperCase());
+      }
+    }
+  }
+
+  let lastBuildIds: string[] = [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].role !== 'user') {
+      const txt = String(history[i].content || history[i].text || '');
+      const ids = parsePchubActionIds(txt);
+      if (ids.length > 0) {
+        lastBuildIds = ids;
+        break;
+      }
+    }
+  }
+
+  if (currentBuild && currentBuild.length > 0) {
+    for (const item of currentBuild) {
+      reusableParts.add(`[Build PC đang chọn] ${item.name}`);
+    }
+  }
+
+  const lines: string[] = [];
+  if (budget) {
+    lines.push(`- Ngân sách hiện tại: ${formatVnd(budget)}${previousBudget ? ` (lượt trước khách nêu ${formatVnd(previousBudget)})` : ''}`);
+  }
+  if (workload) lines.push(`- Mục đích chính: ${workload}`);
+  if (softwareSet.size > 0) lines.push(`- Game / Phần mềm: ${Array.from(softwareSet).join(', ')}`);
+  if (monitor) lines.push(`- Màn hình: ${monitor}`);
+  if (preferredCpuBrand || preferredBrands.size > 0) {
+    const prefs = [preferredCpuBrand?.toUpperCase(), ...preferredBrands].filter(Boolean);
+    lines.push(`- Hãng ưu tiên: ${Array.from(new Set(prefs)).join(', ')}`);
+  }
+  if (avoidedBrands.size > 0) lines.push(`- Hãng khách muốn né: ${Array.from(avoidedBrands).join(', ')}`);
+  if (reusableParts.size > 0) lines.push(`- Linh kiện sẵn có / đang giữ: ${Array.from(reusableParts).join('; ')}`);
+  if (lastBuildIds.length > 0) lines.push(`- Cấu hình gần nhất đã đề xuất (IDs): ${lastBuildIds.join(', ')}`);
+
+  return {
+    text: lines.length > 0 ? lines.join('\n') : 'Chưa có thông tin nền; hãy khai thác ngắn gọn nếu thiếu dữ liệu quan trọng.',
+    budget,
+    previousBudget,
+    workload,
+    softwareOrGames: Array.from(softwareSet),
+    monitor,
+    reusableParts: Array.from(reusableParts),
+    preferredCpuBrand,
+    preferredBrands: Array.from(preferredBrands),
+    avoidedBrands: Array.from(avoidedBrands),
+    lastBuildIds,
+  };
+}
+
 export function formatCatalogForPrompt(products: CatalogProduct[]): string {
   if (!products || products.length === 0) {
     return 'Hiện không có sản phẩm nào phù hợp trong dữ liệu.';
@@ -489,10 +655,10 @@ export function formatCatalogForPrompt(products: CatalogProduct[]): string {
       const brand = p.brand_name || 'Chính hãng';
       const salePrice = Number(p.price) || 0;
       const origPrice = Number(p.original_price || p.originalPrice || salePrice);
-      const priceText = salePrice > 0 ? `${salePrice.toLocaleString('vi-VN')}₫` : 'Liên hệ';
+      const priceText = salePrice > 0 ? formatVnd(salePrice) : 'Liên hệ';
       const promoText =
         origPrice > salePrice && salePrice > 0
-          ? ` | Giá gốc: ${origPrice.toLocaleString('vi-VN')}₫ (Giảm ${Math.round(((origPrice - salePrice) / origPrice) * 100)}%)`
+          ? ` | Giá gốc: ${formatVnd(origPrice)} (Giảm ${Math.round(((origPrice - salePrice) / origPrice) * 100)}%)`
           : '';
       const stockNum = p.stock !== undefined ? Number(p.stock) : 10;
       const stockText = stockNum > 0 ? `Còn hàng (${stockNum})` : 'Hết hàng (0)';

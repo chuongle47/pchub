@@ -60,24 +60,25 @@ export function extractBuildComponentsFromText(text: string): Record<string, any
     const line = lines[i].trim();
     if (!line) continue;
 
-    // 1. Parse Markdown Table row: | Loại | Sản phẩm | Hãng | Giá | Lý do chọn |
+    // 1. Parse Markdown Table row: supports 3-col (Loại | Sản phẩm | Giá) and 4/5-col (Loại | Sản phẩm | Hãng | Giá | Lý do)
     if (line.startsWith('|') && line.endsWith('|') && !line.includes('---')) {
       const cells = line
         .slice(1, -1)
         .split('|')
         .map((c) => c.replace(/\*\*/g, '').trim());
-      if (cells.length >= 4) {
+      if (cells.length >= 3) {
         const key = mapSlotFromText(cells[0]);
         if (key) {
           const name = cells[1];
-          const price = parseInt(cells[3].replace(/[^\d]/g, ''), 10) || 0;
+          const rawPriceCell = cells.length === 3 ? cells[2] : cells[3];
+          const price = parseInt(String(rawPriceCell || '').replace(/[^\d]/g, ''), 10) || 0;
           if (name && !/^(sản phẩm|tên sản phẩm)$/i.test(name)) {
             compMap[key] = {
               key,
               id: `ai-parsed-${key}-${Date.now()}`,
               name,
               price,
-              tdp: key === 'cpu' ? 125 : key === 'gpu' ? 220 : key === 'mainboard' ? 45 : 15,
+              tdp: key === 'cpu' ? 110 : key === 'gpu' ? 200 : key === 'mainboard' ? 45 : 15,
               specs: cells[4] || '',
               image: DEFAULT_SLOT_IMAGES[key] || '/images/hero-pc.jpg',
               slug: '',
@@ -205,7 +206,8 @@ function formatInlineMarkdown(raw: string): string {
 }
 
 function renderFormattedText(text: string): React.ReactNode {
-  const lines = text.split('\n');
+  const cleanedText = text.replace(/```pchub-action[\s\S]*?```/gi, '').trim();
+  const lines = cleanedText.split('\n');
   const nodes: React.ReactNode[] = [];
   let i = 0;
 
@@ -522,7 +524,7 @@ export default function AIChatWidget() {
     try {
       const history = messages
         .filter((m) => !m.isError)
-        .slice(-6)
+        .slice(-8)
         .map((m) => ({
           role: m.from === 'user' ? ('user' as const) : ('model' as const),
           content: m.text,
