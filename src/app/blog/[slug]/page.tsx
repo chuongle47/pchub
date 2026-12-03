@@ -80,7 +80,13 @@ export default async function BlogPostDetailPage({ params }: Props) {
           textTransform: 'uppercase',
           letterSpacing: '0.04em',
         }}>
-          {post.type === 'guide' ? 'Hướng dẫn' : post.type === 'review' ? 'Đánh giá' : 'Tin tức'}
+          {post.type === 'guide'
+            ? 'Hướng dẫn'
+            : post.type === 'review'
+            ? 'Đánh giá'
+            : post.type === 'roundup'
+            ? 'Tổng hợp'
+            : 'Tin tức'}
         </span>
 
         <h1 style={{
@@ -148,11 +154,116 @@ export default async function BlogPostDetailPage({ params }: Props) {
           fontSize: '16px',
           lineHeight: '1.8',
           color: '#1e293b',
-          whiteSpace: 'pre-wrap',
           wordBreak: 'break-word',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
         }}
       >
-        {post.content}
+        {String(post.content || '')
+          .split('\n')
+          .map((rawLine, idx) => {
+            const line = rawLine.trim();
+            if (!line) return <div key={idx} style={{ height: '4px' }} />;
+
+            const renderInline = (txt: string) => {
+              const parts = txt.split(/(\*\*[^*]+\*\*)/g);
+              return parts.map((part, pIdx) =>
+                part.startsWith('**') && part.endsWith('**') ? (
+                  <strong key={pIdx} style={{ color: '#0f172a', fontWeight: 700 }}>
+                    {part.slice(2, -2)}
+                  </strong>
+                ) : (
+                  part
+                )
+              );
+            };
+
+            if (line.startsWith('## ')) {
+              return (
+                <h2
+                  key={idx}
+                  style={{
+                    fontSize: '21px',
+                    fontWeight: 800,
+                    color: '#0f172a',
+                    margin: '16px 0 4px',
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {line.slice(3)}
+                </h2>
+              );
+            }
+            if (line.startsWith('### ')) {
+              return (
+                <h3
+                  key={idx}
+                  style={{
+                    fontSize: '18px',
+                    fontWeight: 700,
+                    color: '#1e293b',
+                    margin: '12px 0 2px',
+                  }}
+                >
+                  {line.slice(4)}
+                </h3>
+              );
+            }
+            if (/^([-•*]|\d+\.)\s+/.test(line)) {
+              const clean = line.replace(/^[-•*]\s+/, '• ');
+              return (
+                <div key={idx} style={{ paddingLeft: '14px', color: '#334155' }}>
+                  {renderInline(clean)}
+                </div>
+              );
+            }
+            return (
+              <p key={idx} style={{ margin: 0, color: '#334155' }}>
+                {renderInline(line)}
+              </p>
+            );
+          })}
+      </div>
+
+      {/* Bottom CTA */}
+      <div
+        style={{
+          marginTop: '44px',
+          padding: '24px',
+          borderRadius: '16px',
+          background: 'linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)',
+          border: '1px solid #bfdbfe',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>
+            Muốn lên cấu hình PC tương thích 100% từ bài viết này?
+          </div>
+          <div style={{ fontSize: '14px', color: '#475569' }}>
+            Trải nghiệm công cụ Build PC của PCHub để tự chọn linh kiện và kiểm tra tương thích Socket, RAM, Nguồn tức thì.
+          </div>
+        </div>
+        <Link
+          href="/build-pc"
+          style={{
+            padding: '10px 20px',
+            borderRadius: '10px',
+            background: '#2563eb',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: '14px',
+            textDecoration: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          Mở PC Builder →
+        </Link>
       </div>
     </div>
   );

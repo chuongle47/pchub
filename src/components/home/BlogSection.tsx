@@ -58,9 +58,18 @@ export default function BlogSection() {
               id: p.id,
               slug: p.slug,
               title: p.title,
-              excerpt: p.excerpt || (p.content ? p.content.slice(0, 140) + '...' : ''),
+              excerpt:
+                p.excerpt ||
+                (p.content ? p.content.replace(/[#*_`>-]/g, '').trim().slice(0, 140) + '...' : ''),
               thumbnail: p.cover_url || '/images/hero-pc.jpg',
-              category: p.type === 'guide' ? 'HƯỚNG DẪN' : p.type === 'review' ? 'ĐÁNH GIÁ' : 'TIN TỨC',
+              category:
+                p.type === 'guide'
+                  ? 'HƯỚNG DẪN'
+                  : p.type === 'review'
+                  ? 'ĐÁNH GIÁ'
+                  : p.type === 'roundup'
+                  ? 'TỔNG HỢP'
+                  : 'TIN TỨC',
               date: new Date(p.published_at || p.created_at).toLocaleDateString('vi-VN'),
             }));
             setPosts(mapped);

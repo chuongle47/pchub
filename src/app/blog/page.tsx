@@ -78,7 +78,13 @@ export default async function BlogIndexPage() {
                         fontWeight: 600,
                         textTransform: 'uppercase'
                       }}>
-                        {post.type === 'guide' ? 'Hướng dẫn' : post.type === 'review' ? 'Đánh giá' : 'Tin tức'}
+                        {post.type === 'guide'
+                          ? 'Hướng dẫn'
+                          : post.type === 'review'
+                          ? 'Đánh giá'
+                          : post.type === 'roundup'
+                          ? 'Tổng hợp'
+                          : 'Tin tức'}
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <Calendar size={13} />

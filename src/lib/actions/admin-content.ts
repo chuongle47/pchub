@@ -39,6 +39,7 @@ export async function createPostAction(data: {
 
   if (error) throw new Error(error.message);
 
+  revalidatePath('/');
   revalidatePath('/admin/posts');
   revalidatePath('/blog');
   revalidatePath('/articles');
@@ -84,6 +85,7 @@ export async function deletePostAction(id: string) {
   const { error } = await supabase.from('posts').delete().eq('id', id);
   if (error) throw new Error(error.message);
 
+  revalidatePath('/');
   revalidatePath('/admin/posts');
   revalidatePath('/blog');
   return { success: true };
