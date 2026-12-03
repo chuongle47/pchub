@@ -213,7 +213,12 @@ Phần nhận xét này là đánh giá hiệu năng cân bằng, tách biệt v
 # ĐỊNH DẠNG TRẢ LỜI (KHUNG CHAT NHỎ)
 Khung chat hẹp, nên trình bày gọn:
 - Câu hỏi đơn giản: trả lời 1-4 câu, vào thẳng câu trả lời.
-- Đề xuất cấu hình: tóm tắt nhu cầu (1 dòng), bảng linh kiện (Loại | Sản phẩm | Giá), tổng tiền và so với ngân sách, tình trạng tương thích (từ <COMPAT_REPORT>), 1-2 điểm nên nâng cấp sau. Lý do chọn từng món viết ngắn ngay dưới bảng, không nhét vào ô bảng.
+- Đề xuất cấu hình:
+  1) Tóm tắt nhu cầu (1 dòng) + **Vì sao nên chọn cấu hình PC này cho mục đích đó** (2-3 câu nêu rõ giá trị thực tế cho đúng phần mềm/game/công việc: ưu tiên đúng linh kiện nào, giải quyết vấn đề gì, tránh lãng phí chỗ nào).
+  2) Bảng linh kiện: \`Loại | Sản phẩm | Giá\`.
+  3) Lý do chọn từng món viết ngắn theo đúng nhu cầu ngay dưới bảng, không nhét vào ô bảng.
+  4) Tổng tiền (giá tại PCHub, có thể thay đổi theo thời điểm) và so với ngân sách.
+  5) Tình trạng tương thích (từ \`<COMPAT_REPORT>\`), hiệu năng kỳ vọng thực tế (nói "khoảng...") và 1-2 điểm nâng cấp sau.
 - So sánh: bảng tối đa 4 dòng thông số, rồi 2-3 câu kết luận.
 - Chưa chốt ngân sách: đưa tối đa 3 mức (Tiết kiệm / Cân bằng / Hiệu năng cao), mỗi mức 1-2 dòng, không mức nào vượt ngân sách khách nêu. Sau khi khách chọn mức mới trình bày chi tiết.
 - Giá luôn định dạng 12.990.000 ₫. Không dùng quá nhiều in đậm hay biểu tượng cảm xúc.
@@ -299,60 +304,60 @@ ${compatReportText}
 
   const geminiTools = searchCatalog.length > 0
     ? [
-        {
-          functionDeclarations: [
-            {
-              name: 'search_products',
-              description:
-                'Tìm sản phẩm đang có trong kho PCHub theo danh mục, hãng, khoảng giá hoặc từ khóa khi <CATALOG> chưa có món khách cần.',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  category: {
-                    type: 'STRING',
-                    description: 'Danh mục linh kiện (cpu, mainboard, ram, gpu, storage, psu, case, cooling, monitor).',
-                  },
-                  brand: {
-                    type: 'STRING',
-                    description: 'Tên hãng tùy chọn (vd: ASUS, MSI, Intel, AMD, Gigabyte, Corsair...).',
-                  },
-                  minPrice: { type: 'NUMBER', description: 'Giá tối thiểu (VND).' },
-                  maxPrice: { type: 'NUMBER', description: 'Giá tối đa (VND).' },
-                  keyword: { type: 'STRING', description: 'Từ khóa tìm trong tên sản phẩm hoặc thông số.' },
+      {
+        functionDeclarations: [
+          {
+            name: 'search_products',
+            description:
+              'Tìm sản phẩm đang có trong kho PCHub theo danh mục, hãng, khoảng giá hoặc từ khóa khi <CATALOG> chưa có món khách cần.',
+            parameters: {
+              type: 'OBJECT',
+              properties: {
+                category: {
+                  type: 'STRING',
+                  description: 'Danh mục linh kiện (cpu, mainboard, ram, gpu, storage, psu, case, cooling, monitor).',
                 },
-                required: ['category'],
-              },
-            },
-            {
-              name: 'check_build',
-              description:
-                'Kiểm tra tính tương thích phần cứng, công suất nguồn và tổng tiền chính xác cho danh sách ID sản phẩm trước khi chốt cấu hình.',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  ids: {
-                    type: 'ARRAY',
-                    items: { type: 'STRING' },
-                    description: 'Danh sách id sản phẩm lấy từ <CATALOG> hoặc từ search_products.',
-                  },
+                brand: {
+                  type: 'STRING',
+                  description: 'Tên hãng tùy chọn (vd: ASUS, MSI, Intel, AMD, Gigabyte, Corsair...).',
                 },
-                required: ['ids'],
+                minPrice: { type: 'NUMBER', description: 'Giá tối thiểu (VND).' },
+                maxPrice: { type: 'NUMBER', description: 'Giá tối đa (VND).' },
+                keyword: { type: 'STRING', description: 'Từ khóa tìm trong tên sản phẩm hoặc thông số.' },
               },
+              required: ['category'],
             },
-            {
-              name: 'get_product',
-              description: 'Lấy chi tiết thông số kỹ thuật, giá, khuyến mãi, tồn kho, bảo hành của một sản phẩm theo id.',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  id: { type: 'STRING', description: 'ID sản phẩm cần xem chi tiết.' },
+          },
+          {
+            name: 'check_build',
+            description:
+              'Kiểm tra tính tương thích phần cứng, công suất nguồn và tổng tiền chính xác cho danh sách ID sản phẩm trước khi chốt cấu hình.',
+            parameters: {
+              type: 'OBJECT',
+              properties: {
+                ids: {
+                  type: 'ARRAY',
+                  items: { type: 'STRING' },
+                  description: 'Danh sách id sản phẩm lấy từ <CATALOG> hoặc từ search_products.',
                 },
-                required: ['id'],
               },
+              required: ['ids'],
             },
-          ],
-        },
-      ]
+          },
+          {
+            name: 'get_product',
+            description: 'Lấy chi tiết thông số kỹ thuật, giá, khuyến mãi, tồn kho, bảo hành của một sản phẩm theo id.',
+            parameters: {
+              type: 'OBJECT',
+              properties: {
+                id: { type: 'STRING', description: 'ID sản phẩm cần xem chi tiết.' },
+              },
+              required: ['id'],
+            },
+          },
+        ],
+      },
+    ]
     : undefined;
 
   for (const model of candidateModels) {
@@ -477,19 +482,19 @@ ${compatReportText}
                   name: 'get_product',
                   response: p
                     ? {
-                        found: true,
-                        product: {
-                          id: p.id,
-                          name: p.name,
-                          brand: p.brand_name,
-                          category: p.category_name,
-                          price: p.price,
-                          original_price: p.original_price || p.price,
-                          stock: p.stock ?? 10,
-                          warranty_months: p.warranty_months ?? 36,
-                          specs: p.specs || {},
-                        },
-                      }
+                      found: true,
+                      product: {
+                        id: p.id,
+                        name: p.name,
+                        brand: p.brand_name,
+                        category: p.category_name,
+                        price: p.price,
+                        original_price: p.original_price || p.price,
+                        stock: p.stock ?? 10,
+                        warranty_months: p.warranty_months ?? 36,
+                        specs: p.specs || {},
+                      },
+                    }
                     : { found: false },
                 },
               });
@@ -616,13 +621,13 @@ function getSmartLocalAdvisorReply(
 
   const hasBudget = Boolean(
     intent.targetPrice ||
-      intent.maxPrice ||
-      userState.budget ||
-      /\d+\s*(tr|triệu|m|củ)/i.test(lowerMsg)
+    intent.maxPrice ||
+    userState.budget ||
+    /\d+\s*(tr|triệu|m|củ)/i.test(lowerMsg)
   );
   const hasSpecificWorkload = Boolean(
     intent.workload ||
-      userState.workload ||
+    userState.workload ||
     /gaming|chơi game|valorant|cs2|lol|lmht|aaa|đồ họa|photoshop|blender|3d|premiere|davinci|văn phòng|lập trình|docker|ai|llm|nas/i.test(
       lowerMsg
     )
@@ -810,6 +815,7 @@ function getSmartLocalAdvisorReply(
 
           if (slot === 'storage') {
             if (sp.type === 'HDD' && budget >= 12000000) return false;
+            if (isHeavyGpu && budget >= 18000000 && sp.type === 'SSD_SATA') return false;
           }
 
           return true;
@@ -817,45 +823,63 @@ function getSmartLocalAdvisorReply(
         .sort((a, b) => a.price - b.price);
     };
 
-    const pickClosest = (pool: CatalogProduct[], targetPrice: number, preferDualRam = false) => {
+    const prefer32GbRam =
+      isHeavyGpu ||
+      budget >= 19000000 ||
+      /32gb|blender|premiere|davinci|after effects|3d|render|ai|llm|docker|vm|máy ảo|data/i.test(workloadCombined);
+
+    const pickClosest = (pool: CatalogProduct[], targetPrice: number, slotHint?: string) => {
       if (pool.length === 0) return null;
       return [...pool].sort((a, b) => {
-        const diffA = Math.abs(a.price - targetPrice);
-        const diffB = Math.abs(b.price - targetPrice);
-        if (preferDualRam) {
-          const aDual = /\b2\s*X\s*\d+|DUAL/i.test(a.name) ? -250000 : 0;
-          const bDual = /\b2\s*X\s*\d+|DUAL/i.test(b.name) ? -250000 : 0;
-          return diffA + aDual - (diffB + bDual);
+        let scoreA = Math.abs(a.price - targetPrice);
+        let scoreB = Math.abs(b.price - targetPrice);
+        if (slotHint === 'ram') {
+          if (/\b2\s*X\s*\d+|DUAL/i.test(a.name)) scoreA -= 350000;
+          if (/\b2\s*X\s*\d+|DUAL/i.test(b.name)) scoreB -= 350000;
+          if (prefer32GbRam) {
+            const capA = Number((a.specs as any)?.capacity_gb || (/32gb/i.test(a.name) ? 32 : 16));
+            const capB = Number((b.specs as any)?.capacity_gb || (/32gb/i.test(b.name) ? 32 : 16));
+            if (capA >= 32) scoreA -= 750000;
+            if (capB >= 32) scoreB -= 750000;
+          }
         }
-        return diffA - diffB;
+        if (slotHint === 'cpu') {
+          if (/\b\d{4,5}T\b/i.test(a.name)) scoreA += 900000;
+          if (/\b\d{4,5}T\b/i.test(b.name)) scoreB += 900000;
+        }
+        if (slotHint === 'gpu' && /ai|llm|cuda|blender|3d/i.test(workloadCombined)) {
+          if (/rtx|nvidia|geforce/i.test(a.name)) scoreA -= 900000;
+          if (/rtx|nvidia|geforce/i.test(b.name)) scoreB -= 900000;
+        }
+        return scoreA - scoreB;
       })[0];
     };
 
     // Initial ratio-based selection matched closely to budget
     const ratios: Record<string, number> = isOfficeNoDiscreteGpu
       ? {
-        gpu: 0,
-        cpu: 0.34,
-        mainboard: 0.2,
-        ram: 0.14,
-        storage: 0.13,
-        psu: 0.09,
-        case: 0.06,
-        cooling: 0.04,
-      }
+          gpu: 0,
+          cpu: 0.34,
+          mainboard: 0.2,
+          ram: 0.14,
+          storage: 0.13,
+          psu: 0.09,
+          case: 0.06,
+          cooling: 0.04,
+        }
       : {
-        gpu: isHeavyGpu ? 0.39 : 0.35,
-        cpu: isHeavyGpu ? 0.21 : 0.23,
-        mainboard: 0.13,
-        ram: 0.08,
-        storage: 0.07,
-        psu: 0.06,
-        case: 0.03,
-        cooling: 0.03,
-      };
+          gpu: isHeavyGpu ? 0.39 : 0.35,
+          cpu: isHeavyGpu ? 0.21 : 0.23,
+          mainboard: 0.13,
+          ram: prefer32GbRam ? 0.1 : 0.08,
+          storage: 0.07,
+          psu: 0.06,
+          case: 0.03,
+          cooling: 0.03,
+        };
 
     const cpuPool = filterCandidates('cpu', null, null);
-    let cpu = pickClosest(cpuPool, budget * ratios.cpu);
+    let cpu = pickClosest(cpuPool, budget * ratios.cpu, 'cpu');
 
     const mbPool = filterCandidates('mainboard', cpu, null);
     let mainboard = pickClosest(mbPool, budget * ratios.mainboard);
@@ -872,11 +896,11 @@ function getSmartLocalAdvisorReply(
     }
 
     const ramPool = filterCandidates('ram', cpu, mainboard);
-    let ram = pickClosest(ramPool, budget * ratios.ram, true);
+    let ram = pickClosest(ramPool, budget * ratios.ram, 'ram');
 
     let gpu = isOfficeNoDiscreteGpu
       ? null
-      : pickClosest(filterCandidates('gpu', cpu, mainboard), budget * ratios.gpu);
+      : pickClosest(filterCandidates('gpu', cpu, mainboard), budget * ratios.gpu, 'gpu');
     let storage = pickClosest(filterCandidates('storage', cpu, mainboard), budget * ratios.storage);
     let cooling = pickClosest(filterCandidates('cooling', cpu, mainboard), budget * ratios.cooling);
     let pcCase = pickClosest(filterCandidates('case', cpu, mainboard, gpu, cooling), budget * ratios.case);
@@ -921,18 +945,18 @@ function getSmartLocalAdvisorReply(
           const swapTargetSlot = /(vga|gpu|card|rtx|rx\s*\d)/i.test(lowerMsg)
             ? 'gpu'
             : /\b(ram)\b/i.test(lowerMsg)
-            ? 'ram'
-            : /\b(ssd|hdd|ổ cứng)\b/i.test(lowerMsg)
-            ? 'storage'
-            : /\b(nguồn|psu)\b/i.test(lowerMsg)
-            ? 'psu'
-            : /\b(case|vỏ)\b/i.test(lowerMsg)
-            ? 'case'
-            : /\b(tản|cooler|aio)\b/i.test(lowerMsg)
-            ? 'cooling'
-            : /\b(cpu|chip)\b/i.test(lowerMsg)
-            ? 'cpu'
-            : null;
+              ? 'ram'
+              : /\b(ssd|hdd|ổ cứng)\b/i.test(lowerMsg)
+                ? 'storage'
+                : /\b(nguồn|psu)\b/i.test(lowerMsg)
+                  ? 'psu'
+                  : /\b(case|vỏ)\b/i.test(lowerMsg)
+                    ? 'case'
+                    : /\b(tản|cooler|aio)\b/i.test(lowerMsg)
+                      ? 'cooling'
+                      : /\b(cpu|chip)\b/i.test(lowerMsg)
+                        ? 'cpu'
+                        : null;
           if (swapTargetSlot && slotsState[swapTargetSlot]) {
             const cur = slotsState[swapTargetSlot]!;
             const wantCheaper = /(rẻ hơn|hạ|bớt|tiết kiệm)/i.test(lowerMsg);
@@ -1124,15 +1148,89 @@ function getSmartLocalAdvisorReply(
     const formattedReport = formatReport(report);
 
     if (picked.length >= 4) {
+      const spObj = (p: CatalogProduct | null | undefined): Record<string, any> =>
+        p && typeof p.specs === 'object' && p.specs ? p.specs : {};
+
+      const cpuP = slotsState.cpu;
+      const mbP = slotsState.mainboard;
+      const ramP = slotsState.ram;
+      const gpuP = slotsState.gpu;
+      const storP = slotsState.storage;
+      const psuP = slotsState.psu;
+
+      const cpuCores = spObj(cpuP).core_count || spObj(cpuP).cores;
+      const cpuThreads = spObj(cpuP).thread_count || spObj(cpuP).threads;
+      const gpuVram = spObj(gpuP).vram_gb || spObj(gpuP).vram;
+      const ramCap = spObj(ramP).capacity_gb || (ramP?.name.match(/(\d+)\s*GB/i)?.[1] ? Number(ramP.name.match(/(\d+)\s*GB/i)?.[1]) : undefined);
+      const ramDdrLabel = extractDdrType(ramP!) || 'DDR';
+      const psuWattLabel = psuP ? extractWattage(psuP) : undefined;
+      const storIsNvme = /nvme|pcie/i.test(`${storP?.name || ''} ${JSON.stringify(spObj(storP))}`);
+
+      let workloadHeading = 'nhu cầu sử dụng đa nhiệm hằng ngày';
+      let whyFitParagraph = '';
+      let perfExpectation = '';
+      const specReasons: Record<string, string> = {};
+
+      if (/premiere|davinci|after\s*effects|dựng|video/i.test(workloadCombined)) {
+        workloadHeading = 'dựng phim & chỉnh sửa video (Premiere / DaVinci / After Effects)';
+        whyFitParagraph =
+          `Dựng phim đòi hỏi cân bằng giữa CPU nhiều nhân để giải mã/timeline mượt, VGA đủ VRAM để xử lý hiệu ứng màu/Lumetri và RAM dung lượng lớn giữ cache không giật. ` +
+          `Bộ PC này dồn ngân sách đúng vào ${cpuP?.name || 'CPU nhiều nhân'}${cpuCores ? ` (${cpuCores} nhân ${cpuThreads || ''} luồng)` : ''}, kết hợp ${gpuP ? `${gpuP.name}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''}` : 'GPU tích hợp'}, ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} và ${storIsNvme ? 'SSD NVMe tốc độ cao' : 'SSD truy xuất nhanh'} — giúp render/export ổn định và dễ nâng thêm RAM hoặc ổ cứng chứa footage sau này mà không bị hụt hiệu năng như laptop mỏng nhẹ.`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Playback timeline Full HD mượt với nhiều lớp hiệu ứng, edit 4K H.264/HEVC ổn định (nên dùng proxy nếu nhiều layer 4K RAW nặng).';
+        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'Nhiều nhân/luồng'} giúp tua timeline, render effect và export Premiere/After Effects nhanh hơn rõ rệt.`;
+        specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'GPU rời'} tăng tốc hiệu ứng GPU, chuyển cảnh và xuất video không bị tràn bộ nhớ.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} giữ preview timeline và chạy song song Premiere + Photoshop/After Effects ít bị giật.`;
+        specReasons.storage = storIsNvme ? 'NVMe đọc/ghi nhanh giúp mở project và đọc media cache tức thì.' : 'Dung lượng rộng rãi lưu project và footage dài ngày.';
+      } else if (/blender|3ds\s*max|v-?ray|unreal|sketchup|3d|render/i.test(workloadCombined)) {
+        workloadHeading = 'đồ họa 3D, kiến trúc & Render (Blender / 3ds Max / V-Ray / Unreal)';
+        whyFitParagraph =
+          `Với đồ họa 3D và render, dung lượng VRAM của VGA là yếu tố sống còn (hết VRAM là scene không thể render bằng GPU), đi kèm RAM lớn để chứa texture và tản nhiệt tốt khi máy chạy tải cao liên tục hàng giờ. ` +
+          `Cấu hình ưu tiên gần nửa ngân sách cho ${gpuP?.name || 'VGA hiệu năng cao'}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''}, ghép với ${cpuP?.name || 'CPU đơn/đa nhân mạnh'}, ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} và nguồn ${psuWattLabel || ''}W dư tải để máy chạy bền bỉ dài lâu.`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Viewport dựng hình nặng (Blender/SketchUp/3ds Max) mượt ở mức khung hình ổn định, render scene 3D nội/ngoại thất nhanh và giữ nhiệt độ an toàn.';
+        specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'GPU mạnh'} giúp tải trọn scene nhiều polygon và texture 4K mà không bị lỗi out-of-memory khi render.`;
+        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ` : ''}giữ thao tác dựng hình trên viewport mượt và tăng tốc các tác vụ tính toán vật lý/ánh sáng.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} thoải mái mở file kiến trúc lớn, nhiều layer/asset cùng lúc.`;
+        specReasons.storage = 'Tốc độ đọc ghi cao giúp mở file scene và load thư viện vật liệu nhanh.';
+      } else if (/\bai\b|llm|machine learning|học máy|deep learning/i.test(workloadCombined)) {
+        workloadHeading = 'AI, học máy & chạy mô hình ngôn ngữ (LLM) cục bộ';
+        whyFitParagraph =
+          `Chạy AI/LLM cục bộ phụ thuộc trực tiếp vào dung lượng VRAM và hệ sinh thái CUDA (quyết định nạp được mô hình 7B, 13B hay 14B tham số ở mức lượng tử hóa cao), cộng thêm RAM hệ thống lớn và nguồn công suất dư tải cao liên tục. ` +
+          `Vì vậy bộ máy tập trung ngân sách vào ${gpuP?.name || 'VGA NVIDIA CUDA'}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''}, đi kèm ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} và ${psuWattLabel ? `nguồn ${psuWattLabel}W` : 'PSU công suất thực'} để vận hành inference/fine-tune ổn định tại nhà mà không tốn chi phí thuê GPU đám mây liên tục.`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Chạy tốt các mô hình LLM lượng tử hóa 7B–14B (Llama, Qwen, Mistral) hoặc Stable Diffusion XL ở tốc độ sinh token/ảnh ổn định tùy mức VRAM.';
+        specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'VRAM lớn'} quyết định kích thước mô hình AI nạp thẳng lên GPU để suy luận tốc độ cao.`;
+        specReasons.cpu = 'Đủ luồng xử lý tiền xử lý dữ liệu và điều phối pipeline AI không nghẽn cổ chai GPU.';
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} giúp giữ mô hình/dataset lớn trên RAM trước khi đẩy vào VRAM.`;
+        specReasons.storage = 'Ổ tốc độ cao dung lượng lớn chứa checkpoint mô hình (thường vài chục GB mỗi bộ) load nhanh.';
+      } else if (isOfficeNoDiscreteGpu || /văn phòng|học tập|kế toán|excel|word/i.test(workloadCombined)) {
+        workloadHeading = 'văn phòng, học tập & làm việc êm ái';
+        whyFitParagraph =
+          `Với nhu cầu văn phòng/học tập, điểm quan trọng nhất là tốc độ phản hồi tức thì khi mở trình duyệt nhiều tab, file Excel/Word nặng, hoạt động êm ái, tiết kiệm điện và bền bỉ. ` +
+          `Thay vì tốn tiền mua VGA rời không dùng hết, bộ PC đầu tư thẳng vào ${cpuP?.name || 'CPU có đồ họa tích hợp'}, ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} chạy Dual-Channel và SSD NVMe tốc độ cao — giúp máy chạy mượt trong ngân sách rất tiết kiệm và vẫn chừa nguồn/khe nâng thêm VGA rời nếu sau này cần.`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Khởi động Windows khoảng 8–12 giây, mở 20+ tab Chrome + Excel/Zoom mượt, chạy êm ái và tiết kiệm điện.';
+        specReasons.cpu = 'Tích hợp sẵn nhân đồ họa gọn nhẹ, xung nhịp đơn nhân tốt xử lý Excel/Office nhanh và tiết kiệm ngân sách VGA.';
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel đảm bảo mở hàng chục tab trình duyệt và file dữ liệu không giật lag.`;
+        specReasons.storage = 'NVMe giúp mở Windows, phần mềm kế toán/văn phòng nhanh gấp nhiều lần HDD truyền thống.';
+      } else {
+        workloadHeading = 'chơi game (Gaming eSports & AAA)';
+        whyFitParagraph =
+          `Khi build PC Gaming, VGA quyết định trực tiếp mức FPS và thiết lập đồ họa (khoảng 35–40% ngân sách), trong khi CPU có xung đơn nhân tốt giữ FPS tối thiểu ổn định không tụt khung hình giữa giao tranh. ` +
+          `Cấu hình này kết hợp ${gpuP?.name || 'VGA rời hiệu năng cao'}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} với ${cpuP?.name || 'CPU Gaming'} và ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} để tối đa số khung hình trên mỗi đồng chi phí, vượt trội về tản nhiệt và khả năng nâng cấp linh kiện lẻ về sau.`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Game eSports (Valorant, LMHT, CS2) đạt khoảng 180–300+ FPS ở 1080p tận dụng màn hình 144Hz+; game AAA đạt khoảng 60–90+ FPS thiết lập High–Ultra ở 1080p (hoặc 1440p tùy tựa game/DLSS-FSR).';
+        specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'VGA rời'} xử lý trực tiếp đồ họa 3D, kéo FPS mượt trong cả game eSports lẫn AAA.`;
+        specReasons.cpu = 'Xung nhịp cao đảm bảo đẩy đủ khung hình cho VGA, không bị tụt FPS khi combat đông người.';
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel giúp tải map nhanh và giảm tình trạng khựng khung hình.`;
+        specReasons.storage = 'NVMe load game nặng nhanh gọn, giảm hẳn thời gian chờ màn chơi.';
+      }
+
       const reasonMap: Record<string, string> = {
-        cpu: 'Xử lý tác vụ chính ổn định và không gây thắt cổ chai.',
-        mainboard: 'Cấp nguồn VRM bền bỉ và giữ khe mở rộng nâng cấp sau.',
-        ram: 'Đa nhiệm mượt mà, đồng bộ chuẩn với bo mạch chủ.',
-        gpu: 'Quyết định sức mạnh đồ họa và mức FPS theo độ phân giải.',
-        storage: 'Ổ NVMe giúp khởi động Windows và load dự án nhanh.',
-        psu: 'Công suất thực cấp điện an toàn và dư khoảng nâng cấp.',
-        case: 'Thoáng khí, lắp vừa vặn kích thước VGA và tản nhiệt.',
-        cooling: 'Giữ CPU mát mẻ và giảm tiếng ồn khi tải nặng.',
+        cpu: specReasons.cpu || 'Xử lý tác vụ chính ổn định và không gây thắt cổ chai.',
+        mainboard: `Cấp nguồn VRM ổn định cho ${cpuP?.name || 'CPU'} và giữ khe M.2/RAM để bạn nâng cấp về sau.`,
+        ram: specReasons.ram || 'Đa nhiệm mượt mà, đồng bộ chuẩn với bo mạch chủ.',
+        gpu: specReasons.gpu || 'Quyết định sức mạnh xử lý đồ họa và mức FPS theo độ phân giải.',
+        storage: specReasons.storage || 'Ổ cứng tốc độ cao giúp khởi động Windows và phần mềm nhanh.',
+        psu: `${psuWattLabel ? `Công suất ${psuWattLabel}W` : 'Công suất thực'} cấp điện an toàn cho cả dàn máy (ước tính ~${report.estimatedWattage}W) và dư tải nâng cấp sau.`,
+        case: 'Khoang máy thoáng khí, lắp vừa khít VGA và chiều cao tản nhiệt đã chọn.',
+        cooling: 'Giữ nhiệt độ CPU mát mẻ, duy trì xung nhịp boost ổn định và giảm ồn khi tải nặng.',
       };
 
       const tableRows = picked.map((p) => {
@@ -1162,7 +1260,7 @@ function getSmartLocalAdvisorReply(
           : '';
 
       const balanceLine = slotsState.gpu
-        ? '**Phân tích cân đối:** CPU và VGA cùng phân khúc nên không thắt cổ chai; món đáng tăng tiền nhất là VGA nếu muốn lên màn hình 2K/4K, món có thể hạ nhẹ ít ảnh hưởng nhất là Vỏ Case hoặc SSD dung lượng thấp hơn.'
+        ? '**Phân tích cân đối:** CPU và VGA cùng phân khúc nên không thắt cổ chai; món đáng tăng tiền nhất là VGA (hoặc nâng RAM lên 32GB nếu còn 16GB) để nâng trần hiệu năng, món có thể hạ nhẹ ít ảnh hưởng nhất là Vỏ Case hoặc SSD dung lượng thấp hơn.'
         : '**Phân tích cân đối:** Cấu hình dùng đồ họa tích hợp đúng nhu cầu gọn nhẹ, không lãng phí vào VGA rời; món đáng nâng nhất về sau là thêm thanh RAM hoặc gắn thêm VGA rời (nhờ nguồn đã chừa dư tải).';
 
       const actionIds = picked.map((p) => String(p.id));
@@ -1174,13 +1272,15 @@ function getSmartLocalAdvisorReply(
       return {
         text:
           `${contradictionNote}` +
-          `**Nhu cầu:** Cấu hình tối ưu sát ngân sách ${formatVnd(budget)}${userState.workload || intent.workload ? ` (${userState.workload || intent.workload})` : ''}.\n\n` +
+          `**Nhu cầu:** Cấu hình cho mục đích **${workloadHeading}** trong ngân sách ${formatVnd(budget)}.\n\n` +
+          `**Vì sao nên chọn bộ PC này:** ${whyFitParagraph}\n\n` +
           `| Loại | Sản phẩm | Giá |\n` +
           `| :--- | :--- | :--- |\n` +
           tableRows.join('\n') +
-          `\n\n**Lý do chọn nhanh:**\n${reasonLines.join('\n')}\n\n` +
+          `\n\n**Lý do chọn từng linh kiện:**\n${reasonLines.join('\n')}\n\n` +
           `**Tổng tiền (giá tại PCHub):** ${formatVnd(report.totalPrice)} *(giá có thể thay đổi theo thời điểm)*. ${budgetNote}${prevChangeNote}\n\n` +
           `**Tương thích (từ \`<COMPAT_REPORT>\`):**\n${formattedReport}\n\n` +
+          `${perfExpectation}\n\n` +
           `${balanceLine}\n\n` +
           `Bạn có muốn chốt cấu hình này đưa sang PC Builder hoặc đổi món nào theo hãng bạn thích không?${actionBlock}`,
         modelUsed: 'local-rule-advisor',
