@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { askGeminiPCHubAdvisor } from '@/lib/gemini';
-import { getProducts } from '@/lib/db';
 import { getProductImage } from '@/lib/product-ui';
-import { parseUserHardwareIntent, KNOWN_BRANDS_CONFIG } from '@/lib/ai-query-parser';
+import { parseUserHardwareIntent } from '@/lib/ai-query-parser';
 import { matchPresetKeyFromText } from '@/lib/buildPresets';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
@@ -37,13 +36,134 @@ function mapRecommendedProduct(p: any) {
   };
 }
 
+async function loadFullCatalog(admin: ReturnType<typeof createAdminClient>): Promise<CatalogProduct[]> {
+  const selectCols =
+    'id, name, slug, sku, price, sale_price, stock, warranty_months, specs, images, is_hot, is_active, category:categories(id, name, slug), brand:brands(id, name, slug)';
+
+  // Load up to 3,000 active products in parallel (Supabase caps single query at 1,000 rows)
+  const pages = await Promise.all([
+    admin.from('products').select(selectCols).eq('is_active', true).order('price', { ascending: true }).range(0, 999),
+    admin.from('products').select(selectCols).eq('is_active', true).order('price', { ascending: true }).range(1000, 1999),
+    admin.from('products').select(selectCols).eq('is_active', true).order('price', { ascending: true }).range(2000, 2999),
+  ]);
+
+  const rawRows: any[] = [];
+  for (const res of pages) {
+    if (Array.isArray(res.data)) rawRows.push(...res.data);
+  }
+
+  return rawRows.map((p: any) => {
+    const cat = Array.isArray(p.category) ? p.category[0] : p.category;
+    const b = Array.isArray(p.brand) ? p.brand[0] : p.brand;
+    const images = Array.isArray(p.images) ? p.images : [];
+    const salePrice = p.sale_price && Number(p.sale_price) > 0 ? Number(p.sale_price) : null;
+    const origPrice = Number(p.price || 0);
+
+    return {
+      id: String(p.id),
+      name: p.name,
+      slug: p.slug,
+      sku: p.sku || '',
+      category_name: cat?.name || 'Linh kiện',
+      category_slug: cat?.slug || 'linh-kien',
+      brand_name: b?.name || 'Chính hãng',
+      brand_slug: b?.slug || 'khac',
+      price: salePrice && salePrice < origPrice ? salePrice : origPrice,
+      original_price: origPrice,
+      sale_price: salePrice,
+      stock: Number(p.stock ?? 10),
+      warranty_months: Number(p.warranty_months ?? 36),
+      specs: p.specs || {},
+      images,
+      image_url: images[0] || '/images/cpu-box.jpg',
+    } as CatalogProduct & { images: string[]; image_url: string };
+  });
+}
+
+function getSlotBucketKey(p: CatalogProduct): string {
+  const c = `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
+  if (c.includes('cpu') || c.includes('vi xử lý')) return 'cpu';
+  if (c.includes('gpu') || c.includes('vga') || c.includes('card màn')) return 'gpu';
+  if (c.includes('mainboard') || c.includes('bo mạch')) return 'mainboard';
+  if (c.includes('ram') || c.includes('bộ nhớ')) return 'ram';
+  if (c.includes('storage') || c.includes('ssd') || c.includes('hdd') || c.includes('ổ cứng')) return 'storage';
+  if (c.includes('psu') || c.includes('nguồn')) return 'psu';
+  if (c.includes('case') || c.includes('vỏ')) return 'case';
+  if (c.includes('cooling') || c.includes('tản')) return 'cooling';
+  if (c.includes('monitor') || c.includes('màn')) return 'monitor';
+  if (c.includes('gear') || c.includes('chuột') || c.includes('phím')) return 'gear';
+  if (c.includes('headset') || c.includes('tai nghe') || c.includes('audio')) return 'headset';
+  return 'other';
+}
+
 function selectRepresentativeCatalog(
   filteredProducts: CatalogProduct[],
   intent: ReturnType<typeof parseUserHardwareIntent>,
   message: string,
-  maxItems = 110
+  maxItems = 135
 ): CatalogProduct[] {
   const lowerMsg = message.toLowerCase();
+  const isBuild = intent.isPcBuild || /build|cấu hình|lắp máy|dàn pc|dàn máy|bộ pc/i.test(lowerMsg);
+  const budget = intent.targetPrice || intent.maxPrice || 25000000;
+
+  if (isBuild) {
+    const slotRatios: Record<string, number> = {
+      gpu: 0.38,
+      cpu: 0.22,
+      mainboard: 0.13,
+      ram: 0.08,
+      storage: 0.07,
+      psu: 0.06,
+      case: 0.03,
+      cooling: 0.03,
+    };
+
+    const pickedMap = new Map<string, CatalogProduct>();
+    const bySlot: Record<string, CatalogProduct[]> = {};
+
+    for (const p of filteredProducts) {
+      if (p.stock !== undefined && Number(p.stock) <= 0) continue;
+      if (!p.price || p.price <= 0) continue;
+      const s = getSlotBucketKey(p);
+      bySlot[s] = bySlot[s] || [];
+      bySlot[s].push(p);
+    }
+
+    // For each of the 8 PC slots, include items right around target budget (above & below) for smooth step-up/down optimization
+    for (const [slot, ratio] of Object.entries(slotRatios)) {
+      const target = budget * ratio;
+      const pool = (bySlot[slot] || []).sort((a, b) => Math.abs(a.price - target) - Math.abs(b.price - target));
+      const budgetWindow = pool.slice(0, 12);
+
+      // Also include a few lower and higher price anchors in that slot for flexibility
+      const byPriceAsc = [...(bySlot[slot] || [])].sort((a, b) => a.price - b.price);
+      const step = Math.max(1, Math.floor(byPriceAsc.length / 4));
+      const anchors = [
+        byPriceAsc[0],
+        byPriceAsc[step],
+        byPriceAsc[Math.min(byPriceAsc.length - 1, step * 2)],
+        byPriceAsc[Math.min(byPriceAsc.length - 1, step * 3)],
+      ].filter(Boolean);
+
+      for (const item of [...budgetWindow, ...anchors]) {
+        if (!pickedMap.has(item.id)) pickedMap.set(item.id, item);
+      }
+    }
+
+    // Also include up to 10 query keyword matches (e.g., specific GPU/CPU model mentioned)
+    const tokens = lowerMsg.split(/[\s,.\-_/]+/).filter((t) => t.length >= 3);
+    for (const p of filteredProducts) {
+      if (pickedMap.size >= maxItems) break;
+      const pName = p.name.toLowerCase();
+      if (tokens.some((tk) => pName.includes(tk)) && !pickedMap.has(p.id)) {
+        pickedMap.set(p.id, p);
+      }
+    }
+
+    return Array.from(pickedMap.values()).slice(0, maxItems);
+  }
+
+  // Non-build single-category / peripheral / brand / question queries
   const scored = filteredProducts.map((p) => {
     const pName = (p.name || '').toLowerCase();
     const pCat = `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
@@ -51,19 +171,17 @@ function selectRepresentativeCatalog(
     let score = p.stock !== undefined && Number(p.stock) <= 0 ? -50 : 10;
 
     if (intent.category && intent.category !== 'pc_build') {
-      if (pCat.includes(intent.category) || pName.includes(intent.category)) {
-        score += 120;
-      }
+      if (pCat.includes(intent.category) || pName.includes(intent.category)) score += 150;
     }
     if (intent.brand && (pBrand.includes(intent.brand.toLowerCase()) || pName.includes(intent.brand.toLowerCase()))) {
-      score += 100;
+      score += 120;
     }
     if (intent.targetPrice && p.price > 0) {
       const diff = Math.abs(p.price - intent.targetPrice) / intent.targetPrice;
-      if (diff <= 0.35) score += 60;
+      if (diff <= 0.35) score += 80;
     }
     if (intent.maxPrice && p.price > 0 && p.price <= intent.maxPrice) {
-      score += 40;
+      score += 50;
     }
 
     const tokens = lowerMsg.split(/[\s,.\-_/]+/).filter((t) => t.length >= 2);
@@ -74,34 +192,7 @@ function selectRepresentativeCatalog(
   });
 
   scored.sort((a, b) => b.score - a.score);
-
-  // Ensure diverse PC slots are always represented alongside query-matched top picks
-  const pickedMap = new Map<string, CatalogProduct>();
-  const coreSlots = ['cpu', 'mainboard', 'ram', 'gpu', 'vga', 'ssd', 'storage', 'psu', 'nguồn', 'case', 'cooling', 'tản'];
-  const slotBuckets: Record<string, CatalogProduct[]> = {};
-
-  for (const { p } of scored) {
-    const c = `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
-    const key = coreSlots.find((s) => c.includes(s)) || 'other';
-    slotBuckets[key] = slotBuckets[key] || [];
-    if (slotBuckets[key].length < 10) {
-      slotBuckets[key].push(p);
-    }
-  }
-
-  // First take top 45 overall query matches
-  for (const { p } of scored.slice(0, 45)) {
-    pickedMap.set(p.id, p);
-  }
-  // Then ensure up to 8 candidates per hardware category up to maxItems
-  for (const bucket of Object.values(slotBuckets)) {
-    for (const p of bucket) {
-      if (pickedMap.size >= maxItems) break;
-      if (!pickedMap.has(p.id)) pickedMap.set(p.id, p);
-    }
-  }
-
-  return Array.from(pickedMap.values()).slice(0, maxItems);
+  return scored.slice(0, maxItems).map((x) => x.p);
 }
 
 export async function POST(request: NextRequest) {
@@ -217,9 +308,8 @@ export async function POST(request: NextRequest) {
       isPcBuild: isCurrentExplicitBuild || isPcBuild,
     };
 
-    // 3. Load Real Product Catalog from Supabase
-    const mainResult = await getProducts({ limit: 1000 });
-    const allProducts: CatalogProduct[] = (mainResult?.products || []) as CatalogProduct[];
+    // 3. Load ALL active products across all price tiers from Supabase
+    const allProducts = await loadFullCatalog(admin);
 
     const byId = new Map<string, CatalogProduct>();
     const bySlug = new Map<string, CatalogProduct>();
@@ -256,12 +346,12 @@ export async function POST(request: NextRequest) {
     const currentBuildText = formatCurrentBuild(currentBuildProducts);
     const compatReportText = formatReport(initialCompatReport);
 
-    // 5. Filter <CATALOG> to be compatible with <CURRENT_BUILD> & prioritize query matches
+    // 5. Filter <CATALOG> to be compatible with <CURRENT_BUILD> & budget-matched across all 8 PC slots
     const compatibleCatalog = filterCatalogForCurrentBuild(allProducts, currentBuildProducts);
-    const promptCatalogProducts = selectRepresentativeCatalog(compatibleCatalog, intent, message.trim(), 110);
+    const promptCatalogProducts = selectRepresentativeCatalog(compatibleCatalog, intent, message.trim(), 135);
     const catalogContext = formatCatalogForPrompt(promptCatalogProducts);
 
-    // 6. Ask Gemini PCHub AI Advisor (with check_build tool & verified local fallback)
+    // 6. Ask Gemini PCHub AI Advisor (with check_build tool & verified local budget optimizer)
     const advisorResult = await askGeminiPCHubAdvisor(message.trim(), history, catalogContext, intent, {
       currentBuildText,
       compatReportText,

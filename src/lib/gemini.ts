@@ -494,66 +494,217 @@ function getSmartLocalAdvisorReply(
     };
   }
 
-  // PC Build assembly from real <CATALOG> + deterministic checkBuild()
+  // PC Build assembly from real <CATALOG> + deterministic checkBuild() + budget optimizer
   if (isBuildIntent && inStockCatalog.length > 0) {
-    const budget = intent.targetPrice || intent.maxPrice || 20000000;
-    const isIntelPrefer = /intel|core i|core ultra/i.test(lowerMsg);
-    const isAmdPrefer = /amd|ryzen/i.test(lowerMsg);
+    let parsedBudget = intent.targetPrice || intent.maxPrice || 0;
+    if (!parsedBudget) {
+      const mRange = lowerMsg.match(/(\d+)\s*[-–đến]+\s*(\d+)\s*(tr|triệu|m|củ)/i);
+      const mSingle = lowerMsg.match(/(\d+(?:[.,]\d+)?)\s*(tr|triệu|m|củ)/i);
+      if (mRange) {
+        parsedBudget = Number(mRange[2]) * 1000000;
+      } else if (mSingle) {
+        parsedBudget = Math.round(parseFloat(mSingle[1].replace(',', '.')) * 1000000);
+      }
+    }
+    const budget = parsedBudget > 1000000 ? parsedBudget : 25000000;
+
+    const isIntelPrefer = /\b(intel|core i|core ultra)\b/i.test(lowerMsg);
+    const isAmdPrefer = /\b(amd|ryzen)\b/i.test(lowerMsg);
     const isHeavyGpu =
       intent.workload === 'render_3d' ||
       intent.workload === 'ai_dev' ||
       intent.workload === 'video_editing' ||
       /3d|blender|render|aaa|4060|4070|4080|4090|ai|llm/i.test(lowerMsg);
 
-    const pickByBudget = (slot: string, ratio: number, extraFilter?: (p: CatalogProduct) => boolean) => {
-      const target = budget * ratio;
-      let pool = inStockCatalog.filter((p) => slotOfProduct(p) === slot && p.price > 0);
-      if (extraFilter) {
-        const filtered = pool.filter(extraFilter);
-        if (filtered.length > 0) pool = filtered;
-      }
-      if (pool.length === 0) return null;
-      return [...pool].sort((a, b) => Math.abs(a.price - target) - Math.abs(b.price - target))[0];
+    const getSocketOf = (p: CatalogProduct | null): string | null => {
+      if (!p) return null;
+      const t = `${p.name} ${JSON.stringify(p.specs || {})}`.toUpperCase();
+      if (t.includes('LGA1851') || /CORE ULTRA|Z890|B860/.test(t)) return 'LGA1851';
+      if (t.includes('AM5') || /RYZEN\s*(7\d{3}|8\d{3}|9\d{3})|B650|X670|A620|X870/.test(t)) return 'AM5';
+      if (t.includes('AM4') || /RYZEN\s*(3\d{3}|5\d{3})|B550|A520|B450/.test(t)) return 'AM4';
+      if (t.includes('LGA1700') || /B760|Z790|H610|B660|14\d{3}|13\d{3}|12\d{3}/.test(t)) return 'LGA1700';
+      return null;
     };
 
-    const cpu = pickByBudget('cpu', isHeavyGpu ? 0.2 : 0.24, (p) => {
-      const n = p.name.toLowerCase();
-      if (isAmdPrefer) return n.includes('ryzen') || n.includes('amd');
-      if (isIntelPrefer) return n.includes('intel') || n.includes('core');
-      return true;
-    });
-
-    const cpuSocket = cpu
-      ? /ryzen\s*(7|8|9)/i.test(cpu.name)
-        ? 'AM5'
-        : /ryzen\s*(3|5)/i.test(cpu.name)
-        ? 'AM4'
-        : 'LGA1700'
-      : 'LGA1700';
-
-    const mainboard = pickByBudget('mainboard', 0.14, (p) => {
+    const isDdr5Part = (p: CatalogProduct | null): boolean => {
+      if (!p) return false;
       const t = `${p.name} ${JSON.stringify(p.specs || {})}`.toUpperCase();
-      if (cpuSocket === 'AM5') return t.includes('AM5') || /B650|X670|A620|X870/.test(t);
-      if (cpuSocket === 'AM4') return t.includes('AM4') || /B550|A520|B450/.test(t);
-      return t.includes('LGA1700') || /B760|Z790|H610|B660/.test(t);
-    });
+      return t.includes('DDR5') || /\bD5\b|AM5|LGA1851|B650|X670|A620|Z890/.test(t);
+    };
 
-    const mbIsDdr5 = mainboard
-      ? /DDR5|\bD5\b|AM5|B650|X670|A620|Z890/i.test(`${mainboard.name} ${JSON.stringify(mainboard.specs || {})}`)
-      : false;
+    const filterCandidates = (slot: string, activeCpu: CatalogProduct | null, activeMb: CatalogProduct | null) => {
+      const targetSocket = getSocketOf(activeCpu) || getSocketOf(activeMb);
+      const mbD5 = activeMb ? isDdr5Part(activeMb) : null;
 
-    const ram = pickByBudget('ram', 0.08, (p) => {
-      const isD5 = /DDR5|\bD5\b/i.test(`${p.name} ${JSON.stringify(p.specs || {})}`);
-      return mbIsDdr5 ? isD5 : !isD5;
-    });
+      return inStockCatalog
+        .filter((p) => {
+          if (slotOfProduct(p) !== slot || p.price <= 0) return false;
+          if (slot === 'cpu') {
+            const n = p.name.toLowerCase();
+            if (isAmdPrefer && !n.includes('ryzen') && !n.includes('amd')) return false;
+            if (isIntelPrefer && !n.includes('intel') && !n.includes('core')) return false;
+            if (activeMb && targetSocket && getSocketOf(p) && getSocketOf(p) !== targetSocket) return false;
+          }
+          if (slot === 'mainboard' && targetSocket) {
+            const mbSock = getSocketOf(p);
+            if (mbSock && mbSock !== targetSocket) return false;
+          }
+          if (slot === 'ram' && mbD5 !== null) {
+            if (mbD5 !== isDdr5Part(p)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => a.price - b.price);
+    };
 
-    const gpu = pickByBudget('gpu', isHeavyGpu ? 0.38 : 0.32);
-    const storage = pickByBudget('storage', 0.08);
-    const psu = pickByBudget('psu', 0.07);
-    const pcCase = pickByBudget('case', 0.06);
-    const cooling = pickByBudget('cooling', 0.05);
+    const pickClosest = (pool: CatalogProduct[], targetPrice: number) => {
+      if (pool.length === 0) return null;
+      return [...pool].sort((a, b) => Math.abs(a.price - targetPrice) - Math.abs(b.price - targetPrice))[0];
+    };
 
-    const picked = [cpu, mainboard, ram, gpu, storage, psu, pcCase, cooling].filter(Boolean) as CatalogProduct[];
+    // Initial ratio-based selection matched closely to budget
+    const ratios: Record<string, number> = {
+      gpu: isHeavyGpu ? 0.39 : 0.35,
+      cpu: isHeavyGpu ? 0.21 : 0.23,
+      mainboard: 0.13,
+      ram: 0.08,
+      storage: 0.07,
+      psu: 0.06,
+      case: 0.03,
+      cooling: 0.03,
+    };
+
+    const cpuPool = filterCandidates('cpu', null, null);
+    let cpu = pickClosest(cpuPool, budget * ratios.cpu);
+
+    const mbPool = filterCandidates('mainboard', cpu, null);
+    let mainboard = pickClosest(mbPool, budget * ratios.mainboard);
+
+    const ramPool = filterCandidates('ram', cpu, mainboard);
+    let ram = pickClosest(ramPool, budget * ratios.ram);
+
+    let gpu = pickClosest(filterCandidates('gpu', cpu, mainboard), budget * ratios.gpu);
+    let storage = pickClosest(filterCandidates('storage', cpu, mainboard), budget * ratios.storage);
+    let psu = pickClosest(filterCandidates('psu', cpu, mainboard), budget * ratios.psu);
+    let pcCase = pickClosest(filterCandidates('case', cpu, mainboard), budget * ratios.case);
+    let cooling = pickClosest(filterCandidates('cooling', cpu, mainboard), budget * ratios.cooling);
+
+    const slotsState: Record<string, CatalogProduct | null> = {
+      cpu,
+      mainboard,
+      ram,
+      gpu,
+      storage,
+      psu,
+      case: pcCase,
+      cooling,
+    };
+
+    const currentItems = () => Object.values(slotsState).filter(Boolean) as CatalogProduct[];
+
+    // 1. Step down if initial build exceeds budget
+    for (let iter = 0; iter < 14; iter++) {
+      const rep = checkBuild(currentItems(), opts?.compatRules);
+      if (rep.totalPrice <= budget) break;
+      const excess = rep.totalPrice - budget;
+      let changed = false;
+
+      for (const slot of ['cooling', 'case', 'storage', 'psu', 'mainboard', 'ram', 'gpu', 'cpu']) {
+        const cur = slotsState[slot];
+        if (!cur) continue;
+        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter((p) => p.price < cur.price);
+        if (pool.length === 0) continue;
+
+        // Pick largest price <= cur.price - min(excess, step) or next cheaper item
+        const ideal = cur.price - excess;
+        const candidate = [...pool].sort((a, b) => Math.abs(a.price - ideal) - Math.abs(b.price - ideal))[0];
+        const prev = slotsState[slot];
+        slotsState[slot] = candidate;
+        const testRep = checkBuild(currentItems(), opts?.compatRules);
+        if (testRep.errors.length === 0) {
+          changed = true;
+          break;
+        }
+        slotsState[slot] = prev;
+      }
+      if (!changed) break;
+    }
+
+    // 2. Step up if build is below 93% of budget so final price lands right near customer's budget
+    const maxShareBySlot: Record<string, number> = {
+      gpu: 0.46,
+      cpu: 0.28,
+      mainboard: 0.18,
+      ram: 0.14,
+      storage: 0.12,
+      psu: 0.11,
+      cooling: 0.1,
+      case: 0.09,
+    };
+
+    for (let iter = 0; iter < 18; iter++) {
+      const rep = checkBuild(currentItems(), opts?.compatRules);
+      if (rep.totalPrice >= budget * 0.94) break;
+      const remaining = budget - rep.totalPrice;
+      let improved = false;
+
+      // Prioritize upgrading GPU -> CPU -> RAM -> Storage -> Mainboard -> PSU -> Cooling -> Case
+      for (const slot of ['gpu', 'cpu', 'ram', 'storage', 'mainboard', 'psu', 'cooling', 'case']) {
+        const cur = slotsState[slot];
+        if (!cur) continue;
+        const maxSlotPrice = budget * (maxShareBySlot[slot] || 0.2);
+        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter(
+          (p) => p.price > cur.price && p.price - cur.price <= remaining && p.price <= maxSlotPrice
+        );
+        if (pool.length === 0) continue;
+
+        // Step smoothly toward higher tier that fits remaining budget best (pick ~halfway or highest valid step)
+        const targetNext = cur.price + Math.min(remaining, Math.max(500000, remaining * 0.55));
+        const candidate = [...pool].sort((a, b) => Math.abs(a.price - targetNext) - Math.abs(b.price - targetNext))[0];
+
+        const prev = slotsState[slot];
+        slotsState[slot] = candidate;
+        const testRep = checkBuild(currentItems(), opts?.compatRules);
+        if (testRep.errors.length === 0) {
+          improved = true;
+          break;
+        }
+        slotsState[slot] = prev;
+      }
+      if (!improved) break;
+    }
+
+    // 3. Final pass: use any leftover headroom above 88% without hard slot cap on GPU/CPU/RAM/Storage
+    for (let iter = 0; iter < 8; iter++) {
+      const rep = checkBuild(currentItems(), opts?.compatRules);
+      if (rep.totalPrice >= budget * 0.95) break;
+      const remaining = budget - rep.totalPrice;
+      let improved = false;
+
+      for (const slot of ['gpu', 'cpu', 'ram', 'storage', 'mainboard', 'psu']) {
+        const cur = slotsState[slot];
+        if (!cur) continue;
+        const pool = filterCandidates(slot, slotsState.cpu, slotsState.mainboard).filter(
+          (p) => p.price > cur.price && p.price - cur.price <= remaining
+        );
+        if (pool.length === 0) continue;
+
+        const candidate = pool[pool.length - 1];
+        const prev = slotsState[slot];
+        slotsState[slot] = candidate;
+        const testRep = checkBuild(currentItems(), opts?.compatRules);
+        if (testRep.errors.length === 0) {
+          improved = true;
+          break;
+        }
+        slotsState[slot] = prev;
+      }
+      if (!improved) break;
+    }
+
+    const picked = ['cpu', 'mainboard', 'ram', 'gpu', 'storage', 'psu', 'case', 'cooling']
+      .map((k) => slotsState[k])
+      .filter(Boolean) as CatalogProduct[];
     const report = checkBuild(picked, opts?.compatRules);
     const formattedReport = formatReport(report);
 
@@ -583,7 +734,7 @@ function getSmartLocalAdvisorReply(
       return {
         text:
           `### Đề xuất cấu hình từ kho sản phẩm PCHub\n` +
-          `**Tóm tắt nhu cầu:** Cấu hình tối ưu theo tầm ngân sách khoảng **${budget.toLocaleString('vi-VN')}₫**${intent.workload ? ` (tác vụ: ${intent.workload})` : ''}.\n\n` +
+          `**Tóm tắt nhu cầu:** Cấu hình tối ưu sát ngân sách **${budget.toLocaleString('vi-VN')}₫**${intent.workload ? ` (tác vụ: ${intent.workload})` : ''}.\n\n` +
           `| Loại | Sản phẩm | Hãng | Giá | Lý do chọn |\n` +
           `| :--- | :--- | :--- | :--- | :--- |\n` +
           tableRows.join('\n') +
