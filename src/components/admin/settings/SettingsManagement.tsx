@@ -651,23 +651,23 @@ export function SettingsManagement({
       {activeTab === 'staff' && (
         <div className="space-y-6">
           {/* Quick Invite Bar */}
-          <div className="p-5 bg-slate-900/80 border border-slate-800/80 rounded-2xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4 backdrop-blur-md">
+          <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Quản lý tài khoản Ban Quản Trị</h3>
-              <p className="text-xs text-slate-400 mt-0.5">Phân quyền chặt chẽ theo vai trò (Role-Based Access Control - RBAC)</p>
+              <p className="text-xs text-slate-500 mt-0.5">Phân quyền chặt chẽ theo vai trò (Role-Based Access Control - RBAC)</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <input
                 type="email"
                 value={newStaffEmail}
                 onChange={(e) => setNewStaffEmail(e.target.value)}
                 placeholder="nhanvien@pchub.vn"
-                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-500"
               />
               <select
                 value={newStaffRole}
                 onChange={(e) => setNewStaffRole(e.target.value as any)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-blue-500"
               >
                 <option value="admin">Admin (Toàn quyền)</option>
                 <option value="manager">Manager (Quản lý)</option>
@@ -678,7 +678,7 @@ export function SettingsManagement({
                 type="button"
                 onClick={handleAddStaff}
                 disabled={isPending || !newStaffEmail.trim()}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-600/30 cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer shrink-0"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>Thêm nhân sự</span>

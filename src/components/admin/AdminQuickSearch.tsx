@@ -77,15 +77,15 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
         // 2. Search orders
         const { data: ords } = await supabase
           .from('orders')
-          .select('id, order_number, customer_name, total_amount, status')
-          .or(`order_number.ilike.%${q}%,customer_name.ilike.%${q}%,customer_phone.ilike.%${q}%`)
+          .select('id, code, customer_name, total, status')
+          .or(`code.ilike.%${q}%,customer_name.ilike.%${q}%,phone.ilike.%${q}%`)
           .limit(4);
 
         // 3. Search quotes
         const { data: qts } = await supabase
           .from('quotes')
-          .select('id, code, customer_name, total_amount, status')
-          .or(`code.ilike.%${q}%,customer_name.ilike.%${q}%`)
+          .select('id, code, customer_name, total, status')
+          .or(`code.ilike.%${q}%,customer_name.ilike.%${q}%,phone.ilike.%${q}%`)
           .limit(4);
 
         setResults({
@@ -216,13 +216,13 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
                       >
                         <div>
                           <div className="text-xs font-bold text-slate-900 group-hover:text-blue-600">
-                            #{o.order_number}
+                            #{o.code || o.order_number}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">{o.customer_name}</div>
                         </div>
                         <div className="text-right">
                           <div className="text-xs font-bold text-blue-600">
-                            {Number(o.total_amount).toLocaleString('vi-VN')} ₫
+                            {Number(o.total ?? o.total_amount ?? 0).toLocaleString('vi-VN')} ₫
                           </div>
                           <div className="text-[10px] text-slate-400 capitalize mt-0.5">{o.status}</div>
                         </div>
@@ -291,7 +291,7 @@ export function AdminQuickSearch({ isOpen, onClose }: QuickSearchProps) {
                         </div>
                         <div className="text-right">
                           <div className="text-xs font-bold text-purple-600">
-                            {Number(q.total_amount).toLocaleString('vi-VN')} ₫
+                            {Number(q.total ?? q.total_amount ?? 0).toLocaleString('vi-VN')} ₫
                           </div>
                           <div className="text-[10px] text-slate-400 capitalize mt-0.5">{q.status}</div>
                         </div>

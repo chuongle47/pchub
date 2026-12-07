@@ -20,6 +20,9 @@ import {
   Layers,
   Building2,
   Package,
+  FileSpreadsheet,
+  MessageSquare,
+  Bot,
   X,
 } from 'lucide-react';
 
@@ -103,7 +106,12 @@ export function AdminSidebar({
       icon: ShoppingCart,
     },
     {
-      name: 'Khách hàng',
+      name: 'Báo giá PC',
+      href: '/admin/quotes',
+      icon: FileSpreadsheet,
+    },
+    {
+      name: 'Tài khoản',
       href: '/admin/customers',
       icon: Users,
     },
@@ -116,6 +124,16 @@ export function AdminSidebar({
         { name: 'Flash Sale giờ vàng', href: '/admin/flash-sales', icon: Zap },
         { name: 'Mã giảm giá (Coupon)', href: '/admin/coupons', icon: Ticket },
       ],
+    },
+    {
+      name: 'Cố vấn AI',
+      href: '/admin/ai-advisor',
+      icon: Bot,
+    },
+    {
+      name: 'Liên hệ & Hộp thư',
+      href: '/admin/contacts',
+      icon: MessageSquare,
     },
     {
       name: 'Nội dung',
@@ -279,16 +297,20 @@ export function AdminSidebar({
         })}
       </div>
 
-      {/* User Profile at Bottom matching Stitch */}
+      {/* User Profile at Bottom */}
       <div className="p-4 border-t border-slate-800/80 bg-[#0f172a]">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center font-bold text-sm shrink-0">
-            Q
+          <div className="w-9 h-9 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden">
+            {userProfile?.avatar_url ? (
+              <img src={userProfile.avatar_url} alt={displayName} className="w-full h-full object-cover" />
+            ) : (
+              displayName.charAt(0).toUpperCase()
+            )}
           </div>
           {!collapsed && (
             <div className="flex flex-col min-w-0">
-              <span className="text-sm font-semibold text-white truncate">Quản Trị Viên</span>
-              <span className="text-xs text-slate-400 truncate">admin@pchub.vn</span>
+              <span className="text-sm font-semibold text-white truncate">{displayName}</span>
+              <span className="text-xs text-slate-400 truncate">{userProfile?.email || displayRole}</span>
             </div>
           )}
         </div>

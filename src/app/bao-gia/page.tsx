@@ -11,9 +11,12 @@ import { CONTACT_CONFIG } from '@/lib/contactConfig';
 import { decodeCodeToBuild } from '@/data/community-data';
 
 interface DraftPart {
+  product_id?: string;
+  category_id?: string;
   category: string;
   name: string;
   price: number;
+  qty?: number;
 }
 
 export default function BaoGiaPage() {
@@ -78,13 +81,17 @@ export default function BaoGiaPage() {
         let total = 0;
         Object.entries(parsedSlots).forEach(([key, val]: [string, any]) => {
           if (val && val.selected) {
-            const p = Number(val.selected.price || 0) * (val.quantity || 1);
+            const qty = Math.max(1, Number(val.quantity) || 1);
+            const unitPrice = Number(val.selected.price || 0);
             parts.push({
+              product_id: val.selected.id || undefined,
+              category_id: val.selected.category_id || undefined,
               category: val.category || key.toUpperCase(),
               name: val.selected.name,
-              price: p,
+              price: unitPrice,
+              qty,
             });
-            total += p;
+            total += unitPrice * qty;
           }
         });
 
@@ -110,13 +117,15 @@ export default function BaoGiaPage() {
 
   const handleUseDraftComponents = () => {
     if (draftParts.length === 0) return;
-    const summary = draftParts.map(p => `- ${p.category}: ${p.name} (${p.price.toLocaleString('vi-VN')} ₫)`).join('\n');
+    const summary = draftParts.map(p => `- ${p.category}: ${p.name} x${p.qty || 1} (${(p.price * (p.qty || 1)).toLocaleString('vi-VN')} ₫)`).join('\n');
     setStructuredItems(draftParts.map(p => ({
+      product_id: p.product_id,
+      category_id: p.category_id,
       cat: p.category,
       name: p.name,
       price: Number(p.price) || 0,
-      qty: 1,
-    })));
+      qty: p.qty || 1,
+    })) as any);
     setFormData(prev => ({
       ...prev,
       components: summary + (prev.components ? `\n\n${prev.components}` : ''),
