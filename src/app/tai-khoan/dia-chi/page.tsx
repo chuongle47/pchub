@@ -1,10 +1,10 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
-import { MapPin, Plus, CheckCircle2, Trash2, Edit3, User, Phone } from 'lucide-react';
+import { FormEvent, useEffect, useState } from 'react';
+import { MapPin, Plus, CheckCircle2, Trash2, Edit3, User, Phone, Loader2, X } from 'lucide-react';
 
 interface Address {
-  id: number;
+  id: string;
   name: string;
   phone: string;
   address: string;
@@ -12,56 +12,129 @@ interface Address {
 }
 
 export default function AddressPage() {
-  const [addresses, setAddresses] = useState<Address[]>([
-    {
-      id: 1,
-      name: 'Nguyễn Văn An',
-      phone: '0901 234 567',
-      address: '123 Nguyễn Trãi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh',
-      primary: true,
-    },
-  ]);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', address: '' });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', phone: '', address: '', primary: false });
 
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    let active = true;
+    async function loadAddresses() {
+      try {
+        const res = await fetch('/api/account/addresses', { cache: 'no-store' });
+        const data = await res.json();
+        if (active && data.success && Array.isArray(data.addresses)) {
+          setAddresses(data.addresses);
+        }
+      } catch {
+        if (active) setError('Không thể tải sổ địa chỉ. Vui lòng thử lại.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadAddresses();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const openAddForm = () => {
+    setEditingId(null);
+    setForm({ name: '', phone: '', address: '', primary: addresses.length === 0 });
+    setError('');
+    setShowForm(true);
+  };
+
+  const openEditForm = (addr: Address) => {
+    setEditingId(addr.id);
+    setForm({ name: addr.name, phone: addr.phone, address: addr.address, primary: addr.primary });
+    setError('');
+    setShowForm(true);
+  };
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!form.name || !form.address) return;
-    
-    setAddresses(current => [
-      ...current,
-      {
-        id: Date.now(),
-        name: form.name,
-        phone: form.phone || 'Chưa cập nhật',
-        address: form.address,
-        primary: current.length === 0,
-      },
-    ]);
-    setForm({ name: '', phone: '', address: '' });
-    setShowForm(false);
+    if (!form.name.trim() || !form.address.trim()) {
+      setError('Vui lòng nhập đầy đủ họ tên và địa chỉ giao hàng.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      const res = await fetch('/api/account/addresses', {
+        method: editingId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingId ? { id: editingId, ...form } : form),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.error || 'Không thể lưu địa chỉ.');
+        return;
+      }
+      setAddresses(data.addresses || []);
+      setShowForm(false);
+      setEditingId(null);
+      setForm({ name: '', phone: '', address: '', primary: false });
+    } catch {
+      setError('Lỗi kết nối khi lưu địa chỉ.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const removeAddress = (id: number) => {
-    setAddresses(current => current.filter(a => a.id !== id));
+  const removeAddress = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/account/addresses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAddresses(data.addresses || []);
+      } else {
+        setError(data.error || 'Không thể xóa địa chỉ.');
+      }
+    } catch {
+      setError('Lỗi kết nối khi xóa địa chỉ.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const setPrimary = (id: number) => {
-    setAddresses(current => current.map(a => ({ ...a, primary: a.id === id })));
+  const setPrimary = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      const res = await fetch('/api/account/addresses', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, primary: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAddresses(data.addresses || []);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', margin: 0 }}>Địa chỉ giao hàng</h1>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0 0' }}>Quản lý sổ địa chỉ nhận hàng mua sắm của bạn</p>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0 0' }}>
+            Quản lý sổ địa chỉ nhận hàng được lưu đồng bộ theo tài khoản PCHub của bạn
+          </p>
         </div>
         <button
           type="button"
-          onClick={() => setShowForm(open => !open)}
+          onClick={openAddForm}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -75,209 +148,192 @@ export default function AddressPage() {
             fontWeight: 700,
             cursor: 'pointer',
             boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
-            whiteSpace: 'nowrap',
           }}
         >
           <Plus size={16} /> Thêm địa chỉ mới
         </button>
       </div>
 
+      {error && (
+        <div style={{ padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', color: '#dc2626', fontSize: '13px' }}>
+          {error}
+        </div>
+      )}
+
+      {/* Add/Edit Form */}
       {showForm && (
-        <form onSubmit={submit} style={{
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '16px',
-          padding: '24px',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-        }}>
-          <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <MapPin size={16} color="#2563eb" /> Thêm địa chỉ nhận hàng mới
-          </h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+        <form
+          onSubmit={submit}
+          style={{
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '14px',
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
+              {editingId ? 'Chỉnh sửa địa chỉ' : 'Thêm địa chỉ nhận hàng mới'}
+            </h3>
+            <button type="button" onClick={() => setShowForm(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+              <X size={18} />
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Họ tên người nhận *</label>
+              <input
+                type="text"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Nguyễn Văn A"
+                required
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Số điện thoại *</label>
+              <input
+                type="tel"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="0901234567"
+                required
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>Địa chỉ chi tiết *</label>
             <input
+              type="text"
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố"
               required
-              placeholder="Họ và tên người nhận *"
-              value={form.name}
-              onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              style={{
-                border: '1px solid #cbd5e1',
-                borderRadius: '10px',
-                padding: '10px 14px',
-                background: '#ffffff',
-                color: '#0f172a',
-                fontSize: '13px',
-                fontWeight: 600,
-                outline: 'none',
-              }}
-            />
-            <input
-              required
-              placeholder="Số điện thoại *"
-              value={form.phone}
-              onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-              style={{
-                border: '1px solid #cbd5e1',
-                borderRadius: '10px',
-                padding: '10px 14px',
-                background: '#ffffff',
-                color: '#0f172a',
-                fontSize: '13px',
-                fontWeight: 600,
-                fontFamily: 'monospace',
-                outline: 'none',
-              }}
+              style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
             />
           </div>
-          <textarea
-            required
-            rows={2}
-            placeholder="Địa chỉ chi tiết (Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố) *"
-            value={form.address}
-            onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
-            style={{
-              border: '1px solid #cbd5e1',
-              borderRadius: '10px',
-              padding: '10px 14px',
-              background: '#ffffff',
-              color: '#0f172a',
-              fontSize: '13px',
-              fontWeight: 500,
-              outline: 'none',
-              resize: 'none',
-            }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '6px' }}>
+
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#334155', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={form.primary}
+              onChange={(e) => setForm({ ...form, primary: e.target.checked })}
+            />
+            Đặt làm địa chỉ giao hàng mặc định
+          </label>
+
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              style={{
-                padding: '8px 16px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
-                borderRadius: '10px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}
             >
               Hủy
             </button>
             <button
               type="submit"
-              style={{
-                padding: '8px 20px',
-                background: '#2563eb',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '10px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(37,99,235,0.2)',
-              }}
+              disabled={saving}
+              style={{ padding: '9px 18px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
             >
-              Lưu địa chỉ
+              {saving ? 'Đang lưu...' : editingId ? 'Lưu thay đổi' : 'Lưu địa chỉ'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Address Cards List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {addresses.map(item => (
-          <div
-            key={item.id}
-            style={{
-              background: '#ffffff',
-              border: item.primary ? '2px solid #2563eb' : '1px solid #e2e8f0',
-              borderRadius: '16px',
-              padding: '20px',
-              boxShadow: item.primary ? '0 4px 12px rgba(37,99,235,0.08)' : '0 1px 3px rgba(0,0,0,0.03)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-            }}
+      {/* Address List */}
+      {loading ? (
+        <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+          <Loader2 size={18} className="animate-spin" /> Đang tải sổ địa chỉ...
+        </div>
+      ) : addresses.length === 0 ? (
+        <div style={{ background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '44px 20px', textAlign: 'center' }}>
+          <MapPin size={36} style={{ color: '#94a3b8', margin: '0 auto 10px' }} />
+          <p style={{ margin: '0 0 12px', color: '#475569', fontSize: '14px', fontWeight: 600 }}>Bạn chưa lưu địa chỉ giao hàng nào</p>
+          <button
+            type="button"
+            onClick={openAddForm}
+            style={{ padding: '9px 16px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <User size={15} color="#64748b" /> {item.name}
+            + Thêm địa chỉ đầu tiên
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {addresses.map((addr) => (
+            <div
+              key={addr.id}
+              style={{
+                background: '#ffffff',
+                border: addr.primary ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                borderRadius: '14px',
+                padding: '18px 20px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: '16px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: '#0f172a', fontSize: '15px' }}>
+                    <User size={15} color="#2563eb" /> {addr.name}
                   </span>
-                  <span style={{ fontSize: '12.5px', color: '#64748b', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Phone size={13} color="#64748b" /> {item.phone}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#475569', fontSize: '13.5px' }}>
+                    <Phone size={13} /> {addr.phone}
                   </span>
-                  {item.primary && (
-                    <span style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      color: '#1d4ed8',
-                      background: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      padding: '2px 10px',
-                      borderRadius: '20px',
-                    }}>
+                  {addr.primary && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '2px 8px', borderRadius: '999px' }}>
                       <CheckCircle2 size={12} /> Mặc định
                     </span>
                   )}
                 </div>
-                <p style={{ fontSize: '13px', color: '#475569', margin: '4px 0 0 0', display: 'flex', alignItems: 'flex-start', gap: '6px', lineHeight: '1.5' }}>
-                  <MapPin size={15} color="#2563eb" style={{ flexShrink: 0, marginTop: '2px' }} />
-                  <span>{item.address}</span>
-                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#334155', fontSize: '13.5px' }}>
+                  <MapPin size={14} color="#64748b" />
+                  <span>{addr.address}</span>
+                </div>
               </div>
 
-              {!item.primary && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {!addr.primary && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setPrimary(addr.id)}
+                    style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Đặt mặc định
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setPrimary(item.id)}
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    color: '#2563eb',
-                    background: '#f1f5f9',
-                    border: 'none',
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                  }}
+                  disabled={saving}
+                  onClick={() => openEditForm(addr)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
                 >
-                  Thiết lập mặc định
+                  <Edit3 size={13} /> Sửa
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => removeAddress(addr.id)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  <Trash2 size={13} /> Xóa
+                </button>
+              </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingTop: '12px', borderTop: '1px solid #f1f5f9', fontSize: '12.5px', fontWeight: 700 }}>
-              <button type="button" style={{ color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Edit3 size={14} /> Chỉnh sửa
-              </button>
-              <button
-                type="button"
-                onClick={() => removeAddress(item.id)}
-                style={{ color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-              >
-                <Trash2 size={14} /> Xóa địa chỉ
-              </button>
-            </div>
-          </div>
-        ))}
-
-        {addresses.length === 0 && (
-          <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '48px 24px', textAlign: 'center' }}>
-            <MapPin size={48} color="#cbd5e1" style={{ margin: '0 auto 12px' }} />
-            <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0' }}>Chưa có địa chỉ giao hàng</h3>
-            <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Thêm địa chỉ nhận hàng để rút ngắn thời gian thanh toán đơn hàng.</p>
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

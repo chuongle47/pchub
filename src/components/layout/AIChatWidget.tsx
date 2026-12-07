@@ -390,7 +390,16 @@ export default function AIChatWidget() {
     return () => window.removeEventListener('pchub:ai-chat-prompt', handlePromptEvent);
   }, []);
 
+  const sessionIdRef = useRef<string>('');
+  const getOrCreateSessionId = () => {
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+    return sessionIdRef.current;
+  };
+
   const handleClearChat = () => {
+    sessionIdRef.current = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setMessages([INITIAL_MESSAGE]);
   };
 
@@ -537,6 +546,7 @@ export default function AIChatWidget() {
           message: trimmed,
           history,
           currentBuild: activeBuildList,
+          sessionId: getOrCreateSessionId(),
         }),
       });
 

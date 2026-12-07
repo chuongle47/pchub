@@ -48,21 +48,25 @@ export async function GET(request: Request) {
         role: 'customer',
       };
 
-      const redirectUrl = `${origin}${next.startsWith('/') ? next : '/tai-khoan'}`;
+      const safeNext = next.startsWith('/') ? next : '/tai-khoan';
+      const redirectUrl = `${origin}${safeNext}`;
       const response = NextResponse.redirect(redirectUrl);
 
-      response.cookies.set('pchub-user', encodeURIComponent(JSON.stringify(normalized)), {
-        path: '/',
-        maxAge: 2592000,
-        sameSite: 'lax',
-      });
-
-      if (data.session?.access_token) {
-        response.cookies.set('pchub-token', data.session.access_token, {
+      // For password recovery flow, keep only the Supabase recovery session cookies until password update completes
+      if (!safeNext.startsWith('/reset-password')) {
+        response.cookies.set('pchub-user', encodeURIComponent(JSON.stringify(normalized)), {
           path: '/',
           maxAge: 2592000,
           sameSite: 'lax',
         });
+
+        if (data.session?.access_token) {
+          response.cookies.set('pchub-token', data.session.access_token, {
+            path: '/',
+            maxAge: 2592000,
+            sameSite: 'lax',
+          });
+        }
       }
 
       return response;

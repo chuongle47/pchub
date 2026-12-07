@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Lock, Eye, EyeOff, CheckCircle, ArrowLeft, KeyRound, Sparkles } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { useSearchParams } from 'next/navigation';
+import { Lock, Eye, EyeOff, CheckCircle, ArrowLeft, KeyRound, AlertTriangle, Loader2 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 
 export default function ResetPasswordPage() {
   return (
@@ -15,10 +15,14 @@ export default function ResetPasswordPage() {
 }
 
 function ResetPasswordForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const emailParam = searchParams.get('email') || '';
+  const codeParam = searchParams.get('code');
+  const tokenHashParam = searchParams.get('token_hash');
+  const typeParam = searchParams.get('type');
 
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [hasValidSession, setHasValidSession] = useState(false);
+  const [accountEmail, setAccountEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -27,9 +31,83 @@ function ResetPasswordForm() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
+  useEffect(() => {
+    // Clean up any legacy plaintext reset keys if present
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('pchub_last_reset_password');
+      localStorage.removeItem('pchub_pending_reset_email');
+    }
+
+    const supabase = createClient();
+    let mounted = true;
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session?.user) {
+        setHasValidSession(true);
+        setAccountEmail(session.user.email || '');
+        setCheckingSession(false);
+      }
+    });
+
+    async function verifyRecoverySession() {
+      try {
+        if (codeParam) {
+          const { data, error: exErr } = await supabase.auth.exchangeCodeForSession(codeParam);
+          if (!mounted) return;
+          if (!exErr && data.session?.user) {
+            setHasValidSession(true);
+            setAccountEmail(data.session.user.email || '');
+            setCheckingSession(false);
+            return;
+          }
+        }
+
+        if (tokenHashParam && typeParam === 'recovery') {
+          const { data, error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHashParam,
+            type: 'recovery',
+          });
+          if (!mounted) return;
+          if (!otpErr && data.session?.user) {
+            setHasValidSession(true);
+            setAccountEmail(data.session.user.email || '');
+            setCheckingSession(false);
+            return;
+          }
+        }
+
+        const { data: userData, error: userErr } = await supabase.auth.getUser();
+        if (!mounted) return;
+        if (!userErr && userData?.user) {
+          setHasValidSession(true);
+          setAccountEmail(userData.user.email || '');
+        } else {
+          setHasValidSession(false);
+        }
+      } catch {
+        if (mounted) setHasValidSession(false);
+      } finally {
+        if (mounted) setCheckingSession(false);
+      }
+    }
+
+    verifyRecoverySession();
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [codeParam, tokenHashParam, typeParam]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (!hasValidSession) {
+      setError('Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu gửi lại email.');
+      return;
+    }
 
     if (!password || password.length < 8) {
       setError('Mật khẩu mới phải có tối thiểu 8 ký tự.');
@@ -44,18 +122,27 @@ function ResetPasswordForm() {
     setLoading(true);
 
     try {
-      // 1. Try Supabase Auth password update if active session exists
-      try {
-        await supabase.auth.updateUser({ password });
-      } catch (err) {
-        console.warn('Supabase updateUser notice:', err);
+      const supabase = createClient();
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+
+      if (updateError) {
+        const msg = updateError.message.toLowerCase();
+        if (msg.includes('different from the old password') || msg.includes('same password')) {
+          setError('Mật khẩu mới phải khác mật khẩu hiện tại.');
+        } else if (msg.includes('session') || msg.includes('jwt') || msg.includes('expired')) {
+          setError('Liên kết đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu gửi lại email mới.');
+          setHasValidSession(false);
+        } else {
+          setError(updateError.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.');
+        }
+        return;
       }
 
-      // 2. Persist updated password note for testing/demo
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('pchub_last_reset_password', password);
-        localStorage.removeItem('pchub_pending_reset_email');
-      }
+      // Sign out recovery session so user logs in fresh with their new password
+      try {
+        await supabase.auth.signOut();
+        await fetch('/api/auth/logout', { method: 'POST' });
+      } catch {}
 
       setSuccess(true);
     } catch (err: any) {
@@ -64,6 +151,75 @@ function ResetPasswordForm() {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div style={{
+        background: '#edf0f5',
+        minHeight: 'calc(100vh - 68px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '40px 20px'
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#475569', fontSize: '14px', fontWeight: 600 }}>
+          <Loader2 size={20} className="animate-spin" />
+          Đang xác thực liên kết đặt lại mật khẩu...
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasValidSession && !success) {
+    return (
+      <div style={{
+        background: '#edf0f5',
+        minHeight: 'calc(100vh - 68px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '40px 20px'
+      }}>
+        <div style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: '16px',
+          width: '100%',
+          maxWidth: '460px',
+          padding: '40px 44px',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.04)',
+          textAlign: 'center'
+        }}>
+          <AlertTriangle size={56} style={{ color: '#f59e0b', margin: '0 auto 18px auto' }} />
+          <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginBottom: '10px' }}>
+            Liên kết không hợp lệ hoặc đã hết hạn
+          </h1>
+          <p style={{ fontSize: '14px', color: '#64748b', lineHeight: '1.6', marginBottom: '24px' }}>
+            Vui lòng mở đúng liên kết đặt lại mật khẩu được gửi trong email của bạn hoặc yêu cầu gửi lại liên kết mới.
+          </p>
+          <Link
+            href="/forgot-password"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              width: '100%',
+              padding: '13px 24px',
+              background: 'var(--color-primary)',
+              color: 'white',
+              textDecoration: 'none',
+              borderRadius: '8px',
+              fontWeight: 700,
+              fontSize: '14px'
+            }}
+          >
+            Yêu cầu đặt lại mật khẩu mới
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (success) {
     return (
@@ -151,9 +307,9 @@ function ResetPasswordForm() {
               Đặt lại mật khẩu mới
             </h1>
           </div>
-          {emailParam && (
+          {accountEmail && (
             <p style={{ fontSize: '13px', color: '#2563eb', fontWeight: 600, background: '#eff6ff', padding: '6px 12px', borderRadius: '6px', marginTop: '10px' }}>
-              Tài khoản: {emailParam}
+              Tài khoản: {accountEmail}
             </p>
           )}
         </div>

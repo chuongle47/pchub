@@ -1,308 +1,286 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Copy, Edit3, Plus, Share2, Trash2, SlidersHorizontal, Monitor, CheckCircle2, Clock } from 'lucide-react';
-import { getStoredCommunityBuilds, CommunityBuild } from '@/data/community-data';
+import { useRouter } from 'next/navigation';
+import { Plus, Trash2, Cpu, Loader2, ExternalLink, Save } from 'lucide-react';
 
-type Build = { id: string; name: string; purpose: 'Gaming' | 'Streaming'; price: number; parts: string; updated: string; image: string; status: string; moderationStatus?: 'pending' | 'approved' | 'rejected' };
-
-const BUILDS: Build[] = [
-  { id: 'build-01', name: 'My Gaming Beast Build 2026', purpose: 'Gaming', price: 55820000, parts: 'i9-14900K · RTX 4090 · 64GB DDR5', updated: '20/08/2026', image: '/images/hero-pc.jpg', status: 'Tương thích 100%', moderationStatus: 'approved' },
-  { id: 'build-02', name: 'Streaming Setup 2026', purpose: 'Streaming', price: 68990000, parts: 'Ryzen 9 7950X · RTX 4080 · 64GB DDR5', updated: '12/08/2026', image: '/images/build-neon.jpg', status: 'Tương thích 100%', moderationStatus: 'approved' },
-];
+interface SavedBuildRow {
+  id: string;
+  title: string;
+  description?: string | null;
+  items: Record<string, any>;
+  total_price: number;
+  status: string;
+  likes_count?: number;
+  created_at: string;
+}
 
 export default function MyBuildsPage() {
-  const [filter, setFilter] = useState<'all' | Build['purpose']>('all');
-  const [builds, setBuilds] = useState<Build[]>(BUILDS);
+  const router = useRouter();
+  const [builds, setBuilds] = useState<SavedBuildRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    let active = true;
     try {
-      const stored = getStoredCommunityBuilds();
-      const customOnes = stored.filter(b => b.id.startsWith('custom-'));
-      if (customOnes.length > 0) {
-        const mapped: Build[] = customOnes.map(b => ({
-          id: b.id,
-          name: b.title,
-          purpose: b.category === 'Streaming' ? 'Streaming' : 'Gaming',
-          price: b.price,
-          parts: `${b.parts.cpu?.name || 'CPU'} · ${b.parts.gpu?.name || 'GPU'} · ${b.parts.ram?.name || 'RAM'}`,
-          updated: b.createdAt || 'Hôm nay',
-          image: b.image || '/images/hero-pc.jpg',
-          status: b.status === 'pending' ? '⏳ Đang chờ duyệt' : '✔ Đã duyệt công khai',
-          moderationStatus: b.status,
-        }));
-        setBuilds([...mapped, ...BUILDS]);
+      const raw = localStorage.getItem('pchub_build_slots');
+      if (raw && Object.keys(JSON.parse(raw)).length > 0) {
+        setHasDraft(true);
       }
-    } catch (e) {
-      console.warn('Failed to load custom builds in account:', e);
+    } catch {}
+
+    async function loadBuilds() {
+      try {
+        const res = await fetch('/api/account/builds', { cache: 'no-store' });
+        const data = await res.json();
+        if (active && data.success && Array.isArray(data.builds)) {
+          setBuilds(data.builds);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+    loadBuilds();
+    return () => {
+      active = false;
+    };
   }, []);
-  const visibleBuilds = filter === 'all' ? builds : builds.filter(build => build.purpose === filter);
+
+  const handleSaveCurrentDraft = async () => {
+    try {
+      const raw = localStorage.getItem('pchub_build_slots');
+      if (!raw) return;
+      const slotsObj = JSON.parse(raw);
+      const entries = Object.entries(slotsObj).filter(([, v]: any) => v?.selected);
+      if (entries.length === 0) return;
+
+      const itemsMap: Record<string, any> = {};
+      let total = 0;
+      for (const [k, v] of entries as Array<[string, any]>) {
+        itemsMap[k] = v.selected;
+        total += Number(v.selected.price || 0) * Number(v.quantity || 1);
+      }
+
+      setSavingDraft(true);
+      const res = await fetch('/api/account/builds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: `Cấu hình PC (${new Date().toLocaleDateString('vi-VN')})`,
+          description: `Lưu từ PC Builder gồm ${entries.length} linh kiện`,
+          items: itemsMap,
+          total_price: total,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.build) {
+        setBuilds((prev) => [data.build, ...prev]);
+        setNotice('Đã lưu cấu hình từ PC Builder vào tài khoản của bạn.');
+        setTimeout(() => setNotice(''), 4000);
+      }
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleOpenInBuilder = (b: SavedBuildRow) => {
+    const preset = {
+      id: b.id,
+      title: b.title,
+      verifiedCompatible: true,
+      replaceCoreSlots: true,
+      totalPrice: Number(b.total_price || 0),
+      components: b.items || {},
+    };
+    try {
+      localStorage.setItem('pchub_pending_ai_preset', JSON.stringify(preset));
+    } catch {}
+    router.push('/build-pc');
+  };
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id);
+    try {
+      const res = await fetch(`/api/account/builds?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        setBuilds((prev) => prev.filter((b) => b.id !== id));
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', margin: 0 }}>Build PC của tôi</h1>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0 0' }}>Quản lý và tiếp tục xây dựng các cấu hình máy tính đã lưu</p>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0 0' }}>
+            Quản lý các cấu hình máy tính đã lưu theo tài khoản PCHub của bạn
+          </p>
         </div>
-        <Link
-          href="/build-pc"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 18px',
-            background: '#2563eb',
-            color: '#ffffff',
-            borderRadius: '10px',
-            fontSize: '13px',
-            fontWeight: 700,
-            textDecoration: 'none',
-            boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <Plus size={16} /> Tạo cấu hình mới
-        </Link>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          {hasDraft && (
+            <button
+              type="button"
+              disabled={savingDraft}
+              onClick={handleSaveCurrentDraft}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '10px 16px',
+                background: '#ffffff',
+                color: '#2563eb',
+                border: '1px solid #bfdbfe',
+                borderRadius: '10px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Save size={15} /> {savingDraft ? 'Đang lưu...' : 'Lưu cấu hình đang chọn'}
+            </button>
+          )}
+          <Link
+            href="/build-pc"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 18px',
+              background: '#2563eb',
+              color: '#ffffff',
+              borderRadius: '10px',
+              fontSize: '13px',
+              fontWeight: 700,
+              textDecoration: 'none',
+              boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
+            }}
+          >
+            <Plus size={16} /> Tạo cấu hình mới
+          </Link>
+        </div>
       </div>
 
-      {/* Toolbar filters */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '16px',
-        borderBottom: '1px solid #e2e8f0',
-        paddingBottom: '14px',
-        flexWrap: 'wrap',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {(['all', 'Gaming', 'Streaming'] as const).map(type => {
-            const count = type === 'all' ? builds.length : builds.filter(b => b.purpose === type).length;
-            const isSelected = filter === type;
+      {notice && (
+        <div style={{ padding: '12px 14px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '10px', color: '#047857', fontSize: '13px', fontWeight: 600 }}>
+          {notice}
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ padding: '44px', textAlign: 'center', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+          <Loader2 size={18} className="animate-spin" /> Đang tải cấu hình đã lưu...
+        </div>
+      ) : builds.length === 0 ? (
+        <div style={{ background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '48px 20px', textAlign: 'center' }}>
+          <Cpu size={40} style={{ color: '#94a3b8', margin: '0 auto 12px' }} />
+          <p style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>Bạn chưa lưu cấu hình PC nào</p>
+          <p style={{ margin: '0 0 18px', fontSize: '13px', color: '#64748b' }}>
+            Hãy chọn linh kiện trên trang PC Builder hoặc chia sẻ cấu hình để lưu vào tài khoản.
+          </p>
+          <Link
+            href="/build-pc"
+            style={{ display: 'inline-block', padding: '10px 18px', borderRadius: '8px', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: '13px', textDecoration: 'none' }}
+          >
+            Mở PC Builder ngay
+          </Link>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {builds.map((b) => {
+            const partsList = Object.values(b.items || {})
+              .map((it: any) => (typeof it === 'string' ? it : it?.name))
+              .filter(Boolean);
+            const summaryParts = partsList.slice(0, 4).join(' · ');
+
             return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setFilter(type)}
+              <div
+                key={b.id}
                 style={{
-                  padding: '6px 14px',
-                  borderRadius: '10px',
-                  fontSize: '12.5px',
-                  fontWeight: isSelected ? 800 : 600,
-                  color: isSelected ? '#ffffff' : '#475569',
-                  background: isSelected ? '#2563eb' : '#ffffff',
-                  border: isSelected ? 'none' : '1px solid #cbd5e1',
-                  cursor: 'pointer',
-                  boxShadow: isSelected ? '0 2px 6px rgba(37,99,235,0.2)' : 'none',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                {type === 'all' ? 'Tất cả' : type} ({count})
-              </button>
-            );
-          })}
-        </div>
-
-        <button type="button" style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          fontSize: '12.5px',
-          fontWeight: 700,
-          color: '#64748b',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-        }}>
-          <SlidersHorizontal size={14} /> Mới cập nhật
-        </button>
-      </div>
-
-      {/* Builds Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
-        {visibleBuilds.map(build => {
-          const partsArray = build.parts.split(' · ');
-          return (
-            <article key={build.id} style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}>
-              {/* Image Banner */}
-              <div style={{ position: 'relative', height: '170px', background: '#0f172a', overflow: 'hidden' }}>
-                <img src={build.image} alt={build.name} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} />
-                <span style={{
-                  position: 'absolute',
-                  top: '12px',
-                  left: '12px',
-                  background: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '3px 10px',
-                  borderRadius: '8px',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                  zIndex: 2,
-                }}>
-                  {build.purpose}
-                </span>
-                <span style={{
-                  position: 'absolute',
-                  top: '12px',
-                  right: '12px',
-                  background: 'rgba(22, 163, 74, 0.95)',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '3px 10px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  backdropFilter: 'blur(4px)',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                  zIndex: 2,
-                }}>
-                  <CheckCircle2 size={12} /> {build.status}
-                </span>
-              </div>
-
-              {/* Card Body */}
-              <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, justifyContent: 'space-between' }}>
-                <div>
-                  <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0', lineHeight: '1.4' }}>{build.name}</h3>
-                  <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Cập nhật lần cuối: {build.updated}</p>
-                </div>
-
-                {/* Specs Box */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 1fr)',
-                  gap: '8px',
-                  padding: '12px',
-                  background: '#f8fafc',
+                  background: '#ffffff',
                   border: '1px solid #e2e8f0',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                }}>
-                  <div>
-                    <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 800, textTransform: 'uppercase', display: 'block' }}>CPU</span>
-                    <strong style={{ color: '#0f172a', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>{partsArray[0]}</strong>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 800, textTransform: 'uppercase', display: 'block' }}>GPU</span>
-                    <strong style={{ color: '#0f172a', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>{partsArray[1]}</strong>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 800, textTransform: 'uppercase', display: 'block' }}>RAM</span>
-                    <strong style={{ color: '#0f172a', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>{partsArray[2]}</strong>
-                  </div>
-                </div>
-
-                {/* Price & Actions Footer */}
-                <div style={{
-                  paddingTop: '14px',
-                  borderTop: '1px solid #f1f5f9',
+                  borderRadius: '14px',
+                  padding: '18px 20px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '12px',
-                }}>
-                  <span style={{ fontWeight: 800, color: '#2563eb', fontSize: '17px', fontFamily: 'monospace' }}>
-                    {build.price.toLocaleString('vi-VN')} ₫
-                  </span>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Link
-                      href="/build-pc"
-                      style={{
-                        padding: '6px',
-                        color: '#64748b',
-                        borderRadius: '8px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        textDecoration: 'none',
-                      }}
-                      title="Chỉnh sửa"
-                    >
-                      <Edit3 size={16} />
-                    </Link>
-                    <button
-                      type="button"
-                      style={{
-                        padding: '6px',
-                        color: '#64748b',
-                        background: 'none',
-                        border: 'none',
-                        borderRadius: '8px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                      title="Sao chép"
-                    >
-                      <Copy size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      style={{
-                        padding: '6px',
-                        color: '#64748b',
-                        background: 'none',
-                        border: 'none',
-                        borderRadius: '8px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                      title="Chia sẻ"
-                    >
-                      <Share2 size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBuilds(current => current.filter(item => item.id !== build.id))}
-                      style={{
-                        padding: '6px',
-                        color: '#ef4444',
-                        background: 'none',
-                        border: 'none',
-                        borderRadius: '8px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                      title="Xóa cấu hình"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                  gap: '16px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: '240px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>{b.title}</h3>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: b.status === 'approved' ? '#dcfce7' : '#fef3c7', color: b.status === 'approved' ? '#15803d' : '#92400e' }}>
+                      {b.status === 'approved' ? 'Đã duyệt công khai' : b.status === 'rejected' ? 'Từ chối công khai' : 'Đã lưu cá nhân'}
+                    </span>
+                  </div>
+                  {summaryParts && (
+                    <p style={{ margin: '0 0 6px', fontSize: '13px', color: '#475569' }}>{summaryParts}</p>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '13px' }}>
+                    <span style={{ fontWeight: 800, color: '#2563eb' }}>
+                      {Math.round(Number(b.total_price || 0)).toLocaleString('vi-VN')} ₫
+                    </span>
+                    <span style={{ color: '#94a3b8', fontSize: '12px' }}>
+                      Lưu ngày {new Date(b.created_at).toLocaleDateString('vi-VN')}
+                    </span>
                   </div>
                 </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
 
-      {visibleBuilds.length === 0 && (
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '48px 24px', textAlign: 'center' }}>
-          <Monitor size={48} color="#cbd5e1" style={{ margin: '0 auto 12px' }} />
-          <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px 0' }}>Chưa có cấu hình PC nào</h3>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Tạo các cấu hình PC gaming hoặc đồ họa tùy chỉnh và lưu lại tại đây.</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenInBuilder(b)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ExternalLink size={14} /> Mở trong PC Builder
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingId === b.id}
+                    onClick={() => handleDelete(b.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Trash2 size={14} /> Xóa
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

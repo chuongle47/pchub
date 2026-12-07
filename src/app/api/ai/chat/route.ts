@@ -4,6 +4,7 @@ import { getProductImage } from '@/lib/product-ui';
 import { parseUserHardwareIntent } from '@/lib/ai-query-parser';
 import { matchPresetKeyFromText } from '@/lib/buildPresets';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import {
   CatalogProduct,
   CompatRuleRow,
@@ -212,7 +213,7 @@ function selectRepresentativeCatalog(
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { message, history = [], currentBuild = [] } = body;
+    const { message, history = [], currentBuild = [], sessionId } = body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return NextResponse.json({ error: 'Nội dung câu hỏi không được để trống' }, { status: 400 });
@@ -441,6 +442,47 @@ export async function POST(request: NextRequest) {
         ? checkBuild(buildProductsResolved, compatRules)
         : advisorResult.verifiedCompatReport || (!initialCompatReport.isEmpty ? initialCompatReport : null);
 
+    // 8. Persist conversation turn to Supabase ai_conversations for /tai-khoan/lich-su-ai & /admin/ai-advisor
+    const nowIso = new Date().toISOString();
+    try {
+      let userId: string | null = null;
+      try {
+        const supabaseServer = await createClient();
+        const { data: authData } = await supabaseServer.auth.getUser();
+        userId = authData?.user?.id || null;
+      } catch {}
+
+      const cleanSession = String(sessionId || `sess-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+      const storedSessionId = userId ? `u_${userId}_${cleanSession}` : `guest_${cleanSession}`;
+
+      const { data: existingConv } = await admin
+        .from('ai_conversations')
+        .select('id, messages')
+        .eq('session_id', storedSessionId)
+        .maybeSingle();
+
+      const newTurn = [
+        { role: 'user', content: message.trim(), timestamp: nowIso },
+        { role: 'assistant', content: advisorResult.text, timestamp: nowIso },
+      ];
+
+      if (existingConv) {
+        const prevMsgs = Array.isArray(existingConv.messages) ? existingConv.messages : [];
+        await admin
+          .from('ai_conversations')
+          .update({ messages: [...prevMsgs, ...newTurn].slice(-40) })
+          .eq('id', existingConv.id);
+      } else {
+        await admin.from('ai_conversations').insert({
+          session_id: storedSessionId,
+          messages: newTurn,
+          flagged: false,
+        });
+      }
+    } catch (logErr) {
+      console.warn('[PCHub AI Chat] Could not save conversation log:', logErr);
+    }
+
     return NextResponse.json(
       {
         reply: advisorResult.text,
@@ -448,7 +490,7 @@ export async function POST(request: NextRequest) {
         recommendedProducts,
         actionIds: actionIds.length > 0 ? actionIds : buildProductsResolved.map((p) => String(p.id)),
         compatSummary: activeReport,
-        timestamp: new Date().toISOString(),
+        timestamp: nowIso,
       },
       { headers: { 'Content-Type': 'application/json; charset=utf-8' } }
     );

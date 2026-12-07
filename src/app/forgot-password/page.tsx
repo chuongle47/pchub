@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Mail, ArrowLeft, CheckCircle, KeyRound } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { Mail, ArrowLeft, CheckCircle, RefreshCw } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -25,21 +25,29 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/reset-password?email=${encodeURIComponent(emailTrimmed)}` : '';
-      await supabase.auth.resetPasswordForEmail(emailTrimmed, {
+      const supabase = createClient();
+      const redirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=/reset-password`
+          : undefined;
+
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(emailTrimmed, {
         redirectTo,
       });
 
-      // Save reset request to localStorage for quick testing & verification
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('pchub_pending_reset_email', emailTrimmed);
+      if (resetError) {
+        const msg = resetError.message.toLowerCase();
+        if (msg.includes('rate limit') || msg.includes('security purposes') || msg.includes('too many')) {
+          setError('Bạn vừa yêu cầu gửi email gần đây. Vui lòng chờ khoảng 60 giây rồi thử lại.');
+        } else {
+          setError(resetError.message || 'Không thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.');
+        }
+        return;
       }
 
       setSent(true);
     } catch (err: any) {
-      console.warn('Supabase reset request notice:', err?.message);
-      // Still allow user to proceed to reset password for local / test users
-      setSent(true);
+      setError(err?.message || 'Đã xảy ra lỗi kết nối. Vui lòng thử lại sau.');
     } finally {
       setLoading(false);
     }
@@ -67,36 +75,40 @@ export default function ForgotPasswordPage() {
         }}>
           <CheckCircle size={64} style={{ color: '#10b981', margin: '0 auto 20px auto' }} />
           <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', marginBottom: '12px' }}>
-            Yêu cầu đặt lại mật khẩu thành công!
+            Đã gửi email đặt lại mật khẩu!
           </h1>
           <p style={{ fontSize: '14px', color: '#64748b', lineHeight: '1.6', marginBottom: '24px' }}>
-            Chúng tôi đã tạo liên kết và gửi hướng dẫn đặt lại mật khẩu đến email <strong>{email}</strong>. Vui lòng kiểm tra hộp thư hoặc nhấn nút bên dưới để đổi mật khẩu ngay lập tức.
+            Nếu email <strong>{email}</strong> đã đăng ký tài khoản tại PCHub, bạn sẽ nhận được liên kết xác thực đặt lại mật khẩu trong hộp thư đến (hoặc mục Spam/Quảng cáo). Vui lòng bấm vào liên kết trong email để tạo mật khẩu mới.
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-            <Link 
-              href={`/reset-password?email=${encodeURIComponent(email)}`}
+            <button
+              type="button"
+              onClick={() => {
+                setSent(false);
+                setError('');
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
                 width: '100%',
-                padding: '13px 24px',
+                padding: '12px 24px',
                 background: 'var(--color-primary)',
                 color: 'white',
-                textDecoration: 'none',
+                border: 'none',
                 borderRadius: '8px',
                 fontWeight: 700,
                 fontSize: '14px',
-                boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)'
+                cursor: 'pointer',
               }}
             >
-              <KeyRound size={16} />
-              Đặt lại mật khẩu mới ngay
-            </Link>
+              <RefreshCw size={16} />
+              Gửi lại với email khác
+            </button>
 
-            <Link 
+            <Link
               href="/login"
               style={{
                 display: 'inline-flex',
