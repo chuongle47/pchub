@@ -31,9 +31,14 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  const rawOauthErr = searchParams.get('error');
   const [error, setError] = useState(
-    searchParams.get('error') === 'oauth_failed'
-      ? 'Đăng nhập bằng mạng xã hội không thành công. Vui lòng thử lại.'
+    rawOauthErr === 'account_locked'
+      ? 'Tài khoản của bạn hiện đang bị khóa tạm thời bởi quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ PCHub.'
+      : rawOauthErr === 'google_cancelled'
+      ? 'Bạn đã hủy thao tác đăng nhập bằng Google.'
+      : rawOauthErr
+      ? 'Đăng nhập bằng Google không thành công. Vui lòng kiểm tra cấu hình Redirect URI hoặc thử lại.'
       : ''
   );
 
@@ -67,13 +72,26 @@ function LoginForm() {
   const handleSocialLogin = async (provider: 'google') => {
     try {
       setError('');
+      setLoading(true);
+      const nextTarget = searchParams.get('next') || '/tai-khoan';
       const statusRes = await fetch('/api/auth/oauth-status', { cache: 'no-store' });
       const statusData = await statusRes.json();
+
       if (!statusData?.googleEnabled) {
-        setError('Cổng đăng nhập Google trên Supabase Auth hiện chưa được kích hoạt (Provider Google = OFF). Vui lòng bật Google OAuth trong Supabase Dashboard → Authentication → Providers → Google, hoặc sử dụng đăng nhập / đăng ký bằng Email.');
+        setError('Cổng đăng nhập Google hiện chưa được cấu hình Client ID / Client Secret.');
+        setLoading(false);
         return;
       }
-      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : '';
+
+      if (statusData.mode === 'direct') {
+        window.location.href = `/api/auth/google?next=${encodeURIComponent(nextTarget)}`;
+        return;
+      }
+
+      const redirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextTarget)}`
+          : '';
       const { data, error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
@@ -82,6 +100,7 @@ function LoginForm() {
       });
       if (oauthErr) {
         setError(`Không thể kết nối đến ${provider}: ${oauthErr.message}`);
+        setLoading(false);
         return;
       }
       if (data?.url) {
@@ -89,6 +108,7 @@ function LoginForm() {
       }
     } catch (err: any) {
       setError(`Lỗi xác thực ${provider}: ${err.message || 'Vui lòng thử lại.'}`);
+      setLoading(false);
     }
   };
 
