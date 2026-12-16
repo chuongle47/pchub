@@ -674,6 +674,13 @@ function getSmartLocalAdvisorReply(
       return txt.includes(bLow);
     };
 
+    const normalizeBaseModelKey = (name: string) =>
+      name
+        .toLowerCase()
+        .replace(/\b(rev|gen)\s*\d+\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
     const pickForPool = (pool: CatalogProduct[], limitCount: number) => {
       const inWindow = pool.filter((p) => p.price >= minWindow && p.price <= maxWindow);
       const source = inWindow.length > 0 ? inWindow : pool;
@@ -681,7 +688,26 @@ function getSmartLocalAdvisorReply(
         refPrice > 0
           ? [...source].sort((a, b) => Math.abs(a.price - refPrice) - Math.abs(b.price - refPrice))
           : [...source].sort((a, b) => a.price - b.price);
-      return sorted.slice(0, limitCount);
+
+      const distinct: CatalogProduct[] = [];
+      const seenBase = new Set<string>();
+      for (const item of sorted) {
+        const baseKey = normalizeBaseModelKey(item.name);
+        if (!seenBase.has(baseKey)) {
+          seenBase.add(baseKey);
+          distinct.push(item);
+          if (distinct.length >= limitCount) break;
+        }
+      }
+      if (distinct.length < limitCount) {
+        for (const item of sorted) {
+          if (!distinct.some((d) => d.id === item.id)) {
+            distinct.push(item);
+            if (distinct.length >= limitCount) break;
+          }
+        }
+      }
+      return distinct;
     };
 
     let comparedItems: CatalogProduct[] = [];
@@ -712,7 +738,8 @@ function getSmartLocalAdvisorReply(
       const tableRows = comparedItems.map((p) => {
         const brandLabel =
           brandsToCompare.find((b) => matchesBrand(p, b)) || p.brand_name || 'Chính hãng';
-        return `| ${p.name} | ${brandLabel} | ${formatSpecsSummary(p)} | ${formatVnd(p.price)} |`;
+        const safeSpecs = formatSpecsSummary(p).replace(/\s*\|\s*/g, ' • ');
+        return `| ${p.name} | ${brandLabel} | ${safeSpecs} | ${formatVnd(p.price)} |`;
       });
 
       let prosConsBlock = '';
@@ -982,25 +1009,25 @@ function getSmartLocalAdvisorReply(
     // Initial ratio-based selection matched closely to budget
     const ratios: Record<string, number> = isOfficeNoDiscreteGpu
       ? {
-          gpu: 0,
-          cpu: 0.34,
-          mainboard: 0.2,
-          ram: 0.14,
-          storage: 0.13,
-          psu: 0.09,
-          case: 0.06,
-          cooling: 0.04,
-        }
+        gpu: 0,
+        cpu: 0.34,
+        mainboard: 0.2,
+        ram: 0.14,
+        storage: 0.13,
+        psu: 0.09,
+        case: 0.06,
+        cooling: 0.04,
+      }
       : {
-          gpu: isHeavyGpu ? 0.39 : 0.35,
-          cpu: isHeavyGpu ? 0.21 : 0.23,
-          mainboard: 0.13,
-          ram: prefer32GbRam ? 0.1 : 0.08,
-          storage: 0.07,
-          psu: 0.06,
-          case: 0.03,
-          cooling: 0.03,
-        };
+        gpu: isHeavyGpu ? 0.39 : 0.35,
+        cpu: isHeavyGpu ? 0.21 : 0.23,
+        mainboard: 0.13,
+        ram: prefer32GbRam ? 0.1 : 0.08,
+        storage: 0.07,
+        psu: 0.06,
+        case: 0.03,
+        cooling: 0.03,
+      };
 
     const cpuPool = filterCandidates('cpu', null, null);
     let cpu = pickClosest(cpuPool, budget * ratios.cpu, 'cpu');
@@ -1448,7 +1475,8 @@ function getSmartLocalAdvisorReply(
     const rows = matchedProducts.map((p) => {
       const diff = p.price - minP;
       const diffText = diff === 0 ? 'Thấp nhất nhóm' : `+${formatVnd(diff)}`;
-      return `| ${p.name} | ${p.brand_name || 'Chính hãng'} | ${formatSpecsSummary(p)} | ${formatVnd(p.price)} (${diffText}) |`;
+      const safeSpecs = formatSpecsSummary(p).replace(/\s*\|\s*/g, ' • ');
+      return `| ${p.name} | ${p.brand_name || 'Chính hãng'} | ${safeSpecs} | ${formatVnd(p.price)} (${diffText}) |`;
     });
     return {
       text:
