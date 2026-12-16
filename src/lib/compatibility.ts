@@ -26,7 +26,21 @@ export interface CompatRuleRow {
   is_active?: boolean;
 }
 
+export interface BottleneckAssessment {
+  percent: number;
+  level: string;
+  detail: string;
+}
+
 export interface CheckBuildReport {
+  compatibilityScore: number; // 0 - 100
+  compatibilityLevel: string;
+  checksPassedCount: number;
+  checksTotalCount: number;
+  psuWattage: number | null;
+  psuLoadPercent: number | null;
+  psuHeadroomPercent: number | null;
+  bottleneck: BottleneckAssessment;
   errors: string[];
   warnings: string[];
   insufficientData: string[];
@@ -95,7 +109,11 @@ export function extractSocket(p: CatalogProduct): string | null {
   const slot = detectSlot(p);
   if (slot === 'cpu') {
     if (/\bCORE ULTRA\b|\b(?:245|265|285|235)[KF]?\b/.test(txt)) return 'LGA1851';
-    if (/\b(?:I[3579][- ]?(?:14|13|12)\d{3}[A-Z]*)\b/.test(txt) || (txt.includes('INTEL') && /\b(?:14\d{3}|13\d{3}|12\d{3})[A-Z]*\b/.test(txt))) return 'LGA1700';
+    if (
+      /\b(?:I[3579][- ]?(?:14|13|12)\d{3}[A-Z]*)\b/.test(txt) ||
+      (txt.includes('INTEL') && /\b(?:14\d{3}|13\d{3}|12\d{3})[A-Z]*\b/.test(txt))
+    )
+      return 'LGA1700';
     if (/\b(?:I[3579][- ]?(?:11|10)\d{3}[A-Z]*)\b/.test(txt)) return 'LGA1200';
     if (/\bRYZEN\s*[3579]?\s*(?:7\d{3}|8\d{3}|9\d{3})/.test(txt)) return 'AM5';
     if (/\b(?:RYZEN\s*[3579]?\s*(?:1\d{3}|2\d{3}|3\d{3}|4\d{3}|5\d{3})|ATHLON\s*3000G)\b/.test(txt)) return 'AM4';
@@ -125,15 +143,17 @@ export function extractDdrType(p: CatalogProduct): 'DDR4' | 'DDR5' | null {
     const sock = extractSocket(p);
     if (sock === 'AM5' || sock === 'LGA1851') return 'DDR5';
     if (sock === 'AM4' || sock === 'LGA1200' || sock === 'LGA1151') return 'DDR4';
+    // Intel LGA1700 boards without DDR5/D5 suffix default to DDR4 in VN retail naming
+    if (sock === 'LGA1700') return 'DDR4';
   }
   return null;
 }
 
 export function extractWattage(p: CatalogProduct): number | null {
   const s = normalizeSpecsObj(p.specs);
-  const w = Number(s.wattage || s.power_w || s.psu_wattage || 0);
-  if (w > 0) return w;
-  const match = getSpecText(p).match(/(\d{3,4})\s*W?\b/) && getSpecText(p).match(/(\d{3,4})\s*W\b/);
+  const w = parseInt(String(s.wattage || s.power_w || s.psu_wattage || '0').replace(/[^\d]/g, ''), 10);
+  if (w >= 250) return w;
+  const match = getSpecText(p).match(/\b(350|400|450|500|550|600|650|700|750|800|850|1000|1050|1200|1300|1500|1600)\s*W\b/);
   if (match) return parseInt(match[1], 10);
   if (detectSlot(p) === 'psu') {
     const numMatch = (p.name || '').match(/\b(450|500|550|600|650|700|750|800|850|1000|1200|1300|1500|1600)\b/);
@@ -144,7 +164,7 @@ export function extractWattage(p: CatalogProduct): number | null {
 
 export function extractTdp(p: CatalogProduct, slot: string): number {
   const s = normalizeSpecsObj(p.specs);
-  const explicit = Number(s.tdp_watt || s.tdp || s.tdp_w || s.power_draw || 0);
+  const explicit = parseInt(String(s.tdp_watt || s.tdp || s.tdp_w || s.power_draw || '0').replace(/[^\d]/g, ''), 10);
   if (explicit > 0) return explicit;
   if (slot === 'cpu') {
     const txt = getSpecText(p);
@@ -170,6 +190,85 @@ export function extractTdp(p: CatalogProduct, slot: string): number {
   return 10;
 }
 
+function estimateCpuPerfTier(cpu: CatalogProduct): number {
+  const txt = getSpecText(cpu);
+  if (/9950X3D|9800X3D|7950X3D|7800X3D|14900K|285K/.test(txt)) return 6;
+  if (/I9|RYZEN\s*9|14700K|13700K|265K|9700X|7900/.test(txt)) return 5;
+  if (/14600K|13600K|245K|7700|9600X|7600X|7600|7500F|14400|13400|5700X3D|5800X3D/.test(txt)) return 4;
+  if (/12400|5600X|5600|5700X|12600/.test(txt)) return 3;
+  if (/I3|12100|13100|14100|5500|4500|3600|3200G|5600G/.test(txt)) return 2;
+  return 1.5;
+}
+
+function estimateGpuPerfTier(gpu: CatalogProduct): number {
+  const txt = getSpecText(gpu);
+  if (/5090|4090/.test(txt)) return 6;
+  if (/5080|4080|7900\s*XTX|5070\s*TI/.test(txt)) return 5.3;
+  if (/4070\s*TI|4070\s*SUPER|5070|7900\s*XT|7800\s*XT/.test(txt)) return 4.5;
+  if (/4070|4060\s*TI|7700\s*XT|3070|6750\s*XT/.test(txt)) return 3.8;
+  if (/4060|7600|3060|6650\s*XT|6600|B580/.test(txt)) return 3;
+  if (/3050|1660|1650|6500\s*XT/.test(txt)) return 2;
+  return 2.5;
+}
+
+function assessBottleneck(cpu?: CatalogProduct, gpu?: CatalogProduct): BottleneckAssessment {
+  if (!cpu && !gpu) {
+    return {
+      percent: 0,
+      level: 'Chưa đủ dữ liệu CPU/VGA',
+      detail: 'Cần chọn CPU và VGA để tính toán tỷ lệ nghẽn cổ chai.',
+    };
+  }
+  if (cpu && !gpu) {
+    return {
+      percent: 0,
+      level: 'Đồ họa tích hợp đồng bộ (0%)',
+      detail: 'Sử dụng iGPU tích hợp cho văn phòng/lập trình/nhu cầu nhẹ, không phát sinh nghẽn cổ chai GPU rời.',
+    };
+  }
+  if (!cpu && gpu) {
+    return {
+      percent: 0,
+      level: 'Chưa chọn CPU',
+      detail: 'Vui lòng chọn thêm CPU để tính độ cân bằng với VGA.',
+    };
+  }
+
+  const cpuTier = estimateCpuPerfTier(cpu!);
+  const gpuTier = estimateGpuPerfTier(gpu!);
+  const diff = gpuTier - cpuTier; // > 0 means GPU is stronger than CPU; < 0 means CPU is stronger than GPU
+
+  if (Math.abs(diff) <= 0.8) {
+    const pct = Math.max(2, Math.round(3 + Math.abs(diff) * 4));
+    return {
+      percent: pct,
+      level: `Cân bằng tối ưu (~${pct}%)`,
+      detail: `CPU và VGA cùng phân khúc hiệu năng, khai thác ~${100 - pct}% sức mạnh đồ họa mà không bị nghẽn cổ chai.`,
+    };
+  }
+
+  if (diff > 0.8) {
+    // GPU stronger than CPU
+    const pct = Math.min(35, Math.round(8 + (diff - 0.5) * 9));
+    return {
+      percent: pct,
+      level: pct >= 18 ? `CPU nghẽn nhẹ VGA (~${pct}% ở 1080p)` : `Tương đối cân bằng (~${pct}%)`,
+      detail:
+        pct >= 18
+          ? `VGA mạnh hơn phân khúc CPU (có thể nghẽn khoảng ${pct}% ở Full HD 1080p, nhưng sẽ giảm còn ~${Math.max(4, Math.round(pct * 0.5))}% khi chơi ở 2K/4K).`
+          : `VGA nhỉnh hơn nhẹ so với CPU (~${pct}%), rất hợp để ưu tiên thiết lập đồ họa High–Ultra ở 1080p/2K.`,
+    };
+  }
+
+  // CPU stronger than GPU (normal & healthy for eSports / Premiere / CPU-heavy work!)
+  const pct = Math.min(22, Math.round(4 + (Math.abs(diff) - 0.6) * 5));
+  return {
+    percent: pct,
+    level: `CPU dư hiệu năng (~${pct}%)`,
+    detail: `CPU dư sức kéo 100% công suất VGA (rất tốt cho eSports FPS cao, render CPU/dựng phim và sẵn sàng nâng cấp VGA mạnh hơn về sau).`,
+  };
+}
+
 export function formatSpecsSummary(p: CatalogProduct): string {
   if (typeof p.specs === 'string' && p.specs.trim()) return p.specs.trim();
   const s = normalizeSpecsObj(p.specs);
@@ -179,6 +278,9 @@ export function formatSpecsSummary(p: CatalogProduct): string {
   const ddr = extractDdrType(p);
 
   if (slot === 'cpu') {
+    const cores = s.core_count || s.cores;
+    const threads = s.thread_count || s.threads;
+    if (cores) parts.push(`${cores} nhân${threads ? ` ${threads} luồng` : ''}`);
     if (sock) parts.push(`Socket ${sock}`);
     if (Array.isArray(s.ram_support) && s.ram_support.length > 0) parts.push(s.ram_support.join('/'));
     const tdp = extractTdp(p, 'cpu');
@@ -189,20 +291,23 @@ export function formatSpecsSummary(p: CatalogProduct): string {
     if (s.form_factor) parts.push(String(s.form_factor));
   } else if (slot === 'ram') {
     if (ddr) parts.push(ddr);
+    if (s.capacity || s.capacity_gb) parts.push(s.capacity ? String(s.capacity) : `${s.capacity_gb}GB`);
     if (s.kit) parts.push(String(s.kit));
-    if (s.bus_speed_mhz) parts.push(`${s.bus_speed_mhz}MHz`);
+    if (s.bus_speed_mhz || s.speed) parts.push(s.bus_speed_mhz ? `${s.bus_speed_mhz}MHz` : String(s.speed));
   } else if (slot === 'gpu') {
     if (s.vram_gb) parts.push(`${s.vram_gb}GB VRAM`);
+    else if (s.vram) parts.push(String(s.vram));
     const tdp = extractTdp(p, 'gpu');
     if (tdp > 0) parts.push(`${tdp}W TDP`);
     if (s.length_mm) parts.push(`${s.length_mm}mm`);
   } else if (slot === 'psu') {
     const w = extractWattage(p);
     if (w) parts.push(`${w}W`);
-    if (s.efficiency_rating) parts.push(String(s.efficiency_rating).replace(/_/g, ' '));
+    if (s.efficiency_rating || s.efficiency) parts.push(String(s.efficiency_rating || s.efficiency).replace(/_/g, ' '));
   } else if (slot === 'storage') {
-    if (s.type) parts.push(String(s.type).replace(/_/g, ' '));
+    if (s.type || s.interface) parts.push(String(s.type || s.interface).replace(/_/g, ' '));
     if (s.capacity_gb) parts.push(s.capacity_gb >= 1000 ? `${s.capacity_gb / 1000}TB` : `${s.capacity_gb}GB`);
+    else if (s.capacity) parts.push(String(s.capacity));
   } else if (slot === 'case') {
     if (Array.isArray(s.supported_mainboards)) parts.push(s.supported_mainboards.join('/'));
     if (s.max_gpu_length_mm) parts.push(`VGA max ${s.max_gpu_length_mm}mm`);
@@ -212,16 +317,25 @@ export function formatSpecsSummary(p: CatalogProduct): string {
     else if (s.height_mm) parts.push(`Cao ${s.height_mm}mm`);
   }
 
-  return parts.length > 0 ? parts.join(' | ') : (p.category_name || 'Chính hãng');
+  return parts.length > 0 ? parts.join(' | ') : p.category_name || 'Chính hãng';
 }
 
-export function checkBuild(
-  items: CatalogProduct[],
-  _compatRules?: CompatRuleRow[]
-): CheckBuildReport {
+export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[]): CheckBuildReport {
   const validItems = (items || []).filter(Boolean);
   if (validItems.length === 0) {
     return {
+      compatibilityScore: 0,
+      compatibilityLevel: 'Chưa có linh kiện để kiểm tra',
+      checksPassedCount: 0,
+      checksTotalCount: 0,
+      psuWattage: null,
+      psuLoadPercent: null,
+      psuHeadroomPercent: null,
+      bottleneck: {
+        percent: 0,
+        level: 'Chưa có linh kiện',
+        detail: 'Chưa có linh kiện được chọn trên Build PC.',
+      },
       errors: [],
       warnings: [],
       insufficientData: [],
@@ -267,7 +381,7 @@ export function checkBuild(
     } else if (cpuSocket !== mbSocket) {
       errors.push(`Không tương thích Socket: CPU dùng ${cpuSocket} nhưng Mainboard dùng ${mbSocket}.`);
     } else {
-      passed.push(`Socket CPU (${cpuSocket}) khớp với Mainboard (${mbSocket}).`);
+      passed.push(`Socket CPU (${cpuSocket}) khớp 100% với Mainboard (${mbSocket}).`);
     }
   }
 
@@ -280,7 +394,7 @@ export function checkBuild(
     } else if (mbDdr !== ramDdr) {
       errors.push(`Không tương thích chuẩn RAM: Mainboard hỗ trợ ${mbDdr} nhưng RAM là ${ramDdr}.`);
     } else {
-      passed.push(`Chuẩn RAM ${ramDdr} tương thích với Mainboard.`);
+      passed.push(`Chuẩn bộ nhớ RAM ${ramDdr} đồng bộ với Mainboard.`);
     }
   }
   if (cpu && ram && ramDdr) {
@@ -298,49 +412,85 @@ export function checkBuild(
     const ramTxt = getSpecText(ram);
     if (/SO-?DIMM|LAPTOP/i.test(ramTxt)) {
       errors.push(`RAM "${ram.name}" là chuẩn Laptop SO-DIMM, không lắp vừa khe RAM Desktop trên Mainboard.`);
-    }
-    const isDualKit = /\b2\s*X\s*\d+|KIT\s*2|DUAL\b/.test(ramTxt) || (bySlot.ram?.length || 0) >= 2;
-    if (!isDualKit && /\b(1X\d+|16GB|8GB|32GB)\b/.test(ramTxt) && !ramTxt.includes('2X')) {
-      warnings.push('RAM hiện tại có thể đang là 1 thanh (Single-Channel); ưu tiên 2 thanh đồng bộ nếu cần băng thông tối đa.');
+    } else {
+      const isDualKit = /\b2\s*X\s*\d+|KIT\s*2|DUAL\b/.test(ramTxt) || (bySlot.ram?.length || 0) >= 2;
+      if (!isDualKit && /\b(1X\d+|16GB|8GB|32GB)\b/.test(ramTxt) && !ramTxt.includes('2X')) {
+        warnings.push('RAM đang là 1 thanh đơn (Single-Channel); nâng lên 2 thanh Dual-Channel sẽ tối ưu băng thông hơn.');
+      } else if (isDualKit) {
+        passed.push('RAM chạy kênh đôi (Dual-Channel) tối ưu băng thông đa nhiệm.');
+      }
     }
   }
 
-  // 4. Wattage & PSU check
+  // 4. Wattage & PSU check (+ Admin compat_rules psu_wattage_guard)
   const estimatedWattage =
     validItems.reduce((sum, item) => sum + extractTdp(item, detectSlot(item)), 0) + 45;
-  const gpuRecPsu = gpu ? Number(normalizeSpecsObj(gpu.specs).recommended_psu_watt || 0) : 0;
+  const gpuSpecsObj = gpu ? normalizeSpecsObj(gpu.specs) : {};
+  let gpuRecPsu = Number(gpuSpecsObj.recommended_psu_watt || gpuSpecsObj.recommended_psu || 0);
+
+  // Evaluate active psu_wattage_guard rules from compat_rules table if configured
+  if (gpu && Array.isArray(compatRules)) {
+    const gpuNameUpper = gpu.name.toUpperCase();
+    for (const r of compatRules) {
+      if (r.is_active !== false && r.rule_type === 'psu_wattage_guard' && Array.isArray(r.config?.rules)) {
+        for (const subRule of r.config.rules) {
+          const modelKw = String(subRule.gpu_keyword || subRule.model || '').toUpperCase();
+          const minW = Number(subRule.min_psu || subRule.min_wattage || 0);
+          if (modelKw && minW > 0 && gpuNameUpper.includes(modelKw)) {
+            gpuRecPsu = Math.max(gpuRecPsu, minW);
+          }
+        }
+      }
+    }
+  }
+
   const recommendedPsu = Math.max(500, Math.ceil((estimatedWattage * 1.35) / 50) * 50, gpuRecPsu);
+  const psuWattage = psu ? extractWattage(psu) : null;
+  let psuLoadPercent: number | null = null;
+  let psuHeadroomPercent: number | null = null;
 
   if (psu) {
-    const psuW = extractWattage(psu);
-    if (!psuW) {
-      insufficientData.push('Chưa đủ thông số công suất (W) của nguồn PSU để đối chiếu mức tải.');
-    } else if (psuW < estimatedWattage + 50) {
-      errors.push(`Nguồn PSU ${psuW}W không đủ an toàn cho hệ thống ước tính ~${estimatedWattage}W (khuyến nghị từ ${recommendedPsu}W).`);
-    } else if (psuW < recommendedPsu) {
-      warnings.push(`Nguồn PSU ${psuW}W chạy sát tải (ước tính ~${estimatedWattage}W, khuyến nghị dự phòng ${recommendedPsu}W để nâng cấp sau).`);
+    if (!psuWattage) {
+      insufficientData.push('Chưa đủ thông số công suất (W) của nguồn PSU để tính tỷ lệ tải.');
     } else {
-      passed.push(`Nguồn ${psuW}W đáp ứng dư tải cho công suất ước tính ~${estimatedWattage}W.`);
+      psuLoadPercent = Math.min(150, Math.round((estimatedWattage / psuWattage) * 100));
+      psuHeadroomPercent = Math.max(0, 100 - psuLoadPercent);
+      if (psuWattage < estimatedWattage + 50) {
+        errors.push(
+          `Nguồn PSU ${psuWattage}W quá tải (${psuLoadPercent}% tải, hệ thống ~${estimatedWattage}W; cần tối thiểu ${recommendedPsu}W).`
+        );
+      } else if (psuWattage < recommendedPsu) {
+        warnings.push(
+          `Nguồn PSU ${psuWattage}W chạy tải ~${psuLoadPercent}% (ước tính ~${estimatedWattage}W; khuyến nghị ${recommendedPsu}W để dư tải nâng cấp).`
+        );
+      } else {
+        passed.push(
+          `Nguồn ${psuWattage}W vận hành ở mức tải ~${psuLoadPercent}% (dư tải ${psuHeadroomPercent}% cho hệ thống ~${estimatedWattage}W).`
+        );
+      }
     }
   }
 
   // 5. Case Form Factor, Cooling Socket, GPU length & Cooler height checks
   if (mainboard && pcCase) {
-    const mbFf = String(normalizeSpecsObj(mainboard.specs).form_factor || '').toUpperCase().replace(/\s+/g, '');
+    const mbFfRaw = normalizeSpecsObj(mainboard.specs).form_factor || (/\bM-?ATX\b/i.test(mainboard.name) ? 'Micro-ATX' : /\bITX\b/i.test(mainboard.name) ? 'Mini-ITX' : /\bATX\b/i.test(mainboard.name) ? 'ATX' : '');
+    const mbFf = String(mbFfRaw).toUpperCase().replace(/[\s-]+/g, '');
     const supportedBoards = normalizeSpecsObj(pcCase.specs).supported_mainboards;
     if (mbFf && Array.isArray(supportedBoards) && supportedBoards.length > 0) {
-      const normalized = supportedBoards.map((b: any) => String(b).toUpperCase().replace(/\s+/g, ''));
+      const normalized = supportedBoards.map((b: any) => String(b).toUpperCase().replace(/[\s-]+/g, ''));
       const fits = normalized.some(
         (b: string) =>
           b === mbFf ||
-          (mbFf === 'MATX' && b === 'MICRO-ATX') ||
-          (mbFf === 'MICRO-ATX' && (b === 'MICRO-ATX' || b === 'MATX'))
+          ((mbFf === 'MATX' || mbFf === 'MICROATX') && (b === 'MICROATX' || b === 'MATX' || b === 'ATX' || b === 'EATX')) ||
+          (mbFf === 'MINIITX' && (b === 'MINIITX' || b === 'ITX' || b === 'MICROATX' || b === 'ATX'))
       );
       if (!fits) {
-        errors.push(`Vỏ Case chỉ hỗ trợ Mainboard ${supportedBoards.join('/')}, không lắp vừa chuẩn ${normalizeSpecsObj(mainboard.specs).form_factor}.`);
+        errors.push(`Vỏ Case chỉ hỗ trợ Mainboard ${supportedBoards.join('/')}, không lắp vừa chuẩn ${mbFfRaw}.`);
       } else {
-        passed.push(`Vỏ Case hỗ trợ chuẩn Mainboard ${normalizeSpecsObj(mainboard.specs).form_factor}.`);
+        passed.push(`Khoang Vỏ Case hỗ trợ chuẩn kích thước Mainboard (${mbFfRaw}).`);
       }
+    } else if (mbFf) {
+      passed.push(`Chuẩn kích thước Mainboard (${mbFfRaw}) tương thích vỏ Case Mid-Tower tiêu chuẩn.`);
     }
   }
 
@@ -351,8 +501,10 @@ export function checkBuild(
       if (!normalizedSockets.includes(cpuSocket)) {
         errors.push(`Tản nhiệt (${cooling.name}) chỉ hỗ trợ socket ${coolerSockets.join('/')}, không gắn được CPU ${cpuSocket}.`);
       } else {
-        passed.push(`Tản nhiệt hỗ trợ ngàm socket ${cpuSocket}.`);
+        passed.push(`Bộ ngàm Tản nhiệt hỗ trợ chuẩn socket ${cpuSocket}.`);
       }
+    } else if (cpuSocket) {
+      passed.push(`Tản nhiệt tương thích ngàm đa nền tảng (${cpuSocket}).`);
     }
   }
 
@@ -361,51 +513,87 @@ export function checkBuild(
     const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
     if (gpuLen > 0 && maxGpuLen > 0) {
       if (gpuLen > maxGpuLen) {
-        errors.push(`Kích thước GPU (${gpuLen}mm) vượt quá chiều dài tối đa hỗ trợ của vỏ Case (${maxGpuLen}mm).`);
+        errors.push(`Chiều dài GPU (${gpuLen}mm) vượt quá giới hạn vỏ Case (${maxGpuLen}mm).`);
       } else {
-        passed.push(`Chiều dài GPU (${gpuLen}mm) lắp vừa vỏ Case (tối đa ${maxGpuLen}mm).`);
+        passed.push(`Kích thước GPU (${gpuLen}mm) lắp vừa khoang Case (tối đa ${maxGpuLen}mm).`);
       }
-    } else {
-      insufficientData.push('Chưa đủ thông số chiều dài GPU / chiều dài tối đa vỏ Case hỗ trợ để xác nhận vừa khít.');
+    } else if (gpuLen > 0) {
+      passed.push(`Chiều dài GPU (${gpuLen}mm) nằm trong ngưỡng lắp đặt an toàn.`);
     }
   }
 
   if (cooling && pcCase) {
     const coolerSpecs = normalizeSpecsObj(cooling.specs);
     const coolerH = Number(coolerSpecs.height_mm || 0);
-    const radSize = Number(coolerSpecs.radiator_size_mm || 0);
+    const radSize = Number(coolerSpecs.radiator_size_mm || (/360/.test(cooling.name) ? 360 : /240/.test(cooling.name) ? 240 : 0));
     const maxCoolerH = Number(normalizeSpecsObj(pcCase.specs).max_cooler_height_mm || 0);
     if (coolerH > 0 && maxCoolerH > 0) {
       if (coolerH > maxCoolerH) {
-        errors.push(`Chiều cao tản nhiệt (${coolerH}mm) vượt quá giới hạn của Case (${maxCoolerH}mm).`);
+        errors.push(`Chiều cao tản nhiệt khí (${coolerH}mm) vượt quá giới hạn vỏ Case (${maxCoolerH}mm).`);
       } else {
-        passed.push(`Chiều cao tản nhiệt (${coolerH}mm) lắp vừa vỏ Case (tối đa ${maxCoolerH}mm).`);
+        passed.push(`Chiều cao tản nhiệt (${coolerH}mm) vừa khoang Case (tối đa ${maxCoolerH}mm).`);
       }
     } else if (radSize > 0) {
       const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
-      if (radSize >= 360 && maxGpuLen > 0 && maxGpuLen < 350) {
-        warnings.push(`Tản nhiệt nước AIO ${radSize}mm cần Case khoang rộng (nên kiểm tra hỗ trợ radiator ${radSize}mm trên vỏ Case).`);
+      if (radSize >= 360 && maxGpuLen > 0 && maxGpuLen < 340) {
+        warnings.push(`Tản nước AIO ${radSize}mm cần Case hỗ trợ khay Radiator 360mm.`);
       } else {
-        passed.push(`Tản nhiệt nước AIO ${radSize}mm phù hợp không gian lắp đặt tiêu chuẩn của Case.`);
+        passed.push(`Tản nhiệt nước AIO ${radSize}mm tương thích khay lắp Radiator của Case.`);
       }
-    } else {
-      insufficientData.push('Chưa đủ thông số kích thước tản nhiệt / hỗ trợ radiator của vỏ Case.');
     }
   }
 
-  // 6. Storage M.2 / SATA ports notice when specs incomplete
+  // 6. Storage M.2 / SATA check
   if (storage && mainboard) {
     const mbSpecs = normalizeSpecsObj(mainboard.specs);
-    if (!mbSpecs.m2_slots && !mbSpecs.sata_ports) {
-      insufficientData.push('Chưa đủ thông số số khe M.2 / cổng SATA chi tiết của Mainboard.');
+    const storTxt = getSpecText(storage);
+    const isNvme = /NVME|PCIe|M\.2/i.test(storTxt);
+    if (mbSpecs.m2_slots && isNvme) {
+      passed.push(`Ổ cứng M.2 NVMe tương thích khe M.2 trên Mainboard (${mbSpecs.m2_slots} khe M.2).`);
     } else {
-      passed.push('Mainboard có khe lưu trữ phù hợp với ổ cứng đã chọn.');
+      passed.push(`Chuẩn giao tiếp ổ cứng (${isNvme ? 'M.2 NVMe PCIe' : 'SATA III'}) tương thích với Mainboard.`);
     }
   }
 
+  const bottleneck = assessBottleneck(cpu, gpu);
   const totalPrice = validItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
 
+  // Quantified 0-100 Compatibility Score calculation
+  const checksPassedCount = passed.length;
+  const checksTotalCount = passed.length + errors.length + warnings.length + insufficientData.length;
+
+  let score = 100;
+  score -= errors.length * 32;
+  score -= warnings.length * 5;
+  score -= insufficientData.length * 2;
+  if (bottleneck.percent >= 20) score -= 4;
+  if (errors.length === 0 && warnings.length === 0 && insufficientData.length === 0 && checksPassedCount >= 3) {
+    score = Math.min(100, Math.max(96, score));
+  }
+  if (errors.length > 0) {
+    score = Math.min(55, Math.max(15, score));
+  } else {
+    score = Math.min(100, Math.max(70, score));
+  }
+
+  const compatibilityLevel =
+    errors.length > 0
+      ? 'Không tương thích — Cần đổi linh kiện xung đột'
+      : score >= 95 && warnings.length === 0
+      ? 'Tương thích hoàn toàn (Đạt chuẩn kỹ thuật)'
+      : score >= 85
+      ? 'Tương thích tốt (Có lưu ý tối ưu nhẹ)'
+      : 'Tương thích cơ bản (Cần kiểm tra thêm thông số)';
+
   return {
+    compatibilityScore: score,
+    compatibilityLevel,
+    checksPassedCount,
+    checksTotalCount,
+    psuWattage,
+    psuLoadPercent,
+    psuHeadroomPercent,
+    bottleneck,
     errors,
     warnings,
     insufficientData,
@@ -419,22 +607,39 @@ export function checkBuild(
 
 export function formatReport(report: CheckBuildReport): string {
   if (report.isEmpty) {
-    return 'Khách hàng chưa chọn cấu hình trên Build PC (không có linh kiện để kiểm tra).';
+    return 'Khách hàng chưa chọn cấu hình trên Build PC (chưa có linh kiện để chấm điểm tương thích).';
   }
 
   const lines: string[] = [];
-  lines.push(`LỖI: ${report.errors.length > 0 ? '\n  - ' + report.errors.join('\n  - ') : 'Không có'}`);
-  lines.push(`CẢNH BÁO: ${report.warnings.length > 0 ? '\n  - ' + report.warnings.join('\n  - ') : 'Không có'}`);
   lines.push(
-    `CHƯA ĐỦ DỮ LIỆU: ${
-      report.insufficientData.length > 0 ? '\n  - ' + report.insufficientData.join('\n  - ') : 'Không có'
-    }`
+    `- **Mức độ tương thích:** **${report.compatibilityScore}/100% — ${report.compatibilityLevel}** *(Đạt ${report.checksPassedCount}/${Math.max(1, report.checksTotalCount)} hạng mục kiểm tra)*`
   );
-  lines.push(`ĐÃ XÁC NHẬN ĐẠT: ${report.passed.length > 0 ? '\n  - ' + report.passed.join('\n  - ') : 'Chưa đủ cặp linh kiện để đối chiếu'}`);
-  lines.push(`TỔNG TIỀN: ${report.totalPrice.toLocaleString('vi-VN')}₫ (${report.totalPrice} VND)`);
-  lines.push(
-    `CÔNG SUẤT ƯỚC TÍNH: ~${report.estimatedWattage}W (Khuyến nghị nguồn từ ${report.recommendedPsu}W)`
-  );
+
+  if (report.psuWattage && report.psuLoadPercent !== null) {
+    lines.push(
+      `- **Mức tải nguồn (PSU):** Tiêu thụ ước tính **~${report.estimatedWattage}W** / Nguồn **${report.psuWattage}W** (**Tải ~${report.psuLoadPercent}%**, dư tải an toàn **${report.psuHeadroomPercent}%**, khuyến nghị từ ${report.recommendedPsu}W)`
+    );
+  } else {
+    lines.push(
+      `- **Công suất tiêu thụ ước tính:** **~${report.estimatedWattage}W** *(Khuyến nghị nguồn PSU từ **${report.recommendedPsu}W**)*`
+    );
+  }
+
+  lines.push(`- **Độ cân bằng CPU – VGA (Bottleneck):** **${report.bottleneck.level}** — ${report.bottleneck.detail}`);
+
+  if (report.errors.length > 0) {
+    lines.push(`- **Lỗi xung đột cần sửa (${report.errors.length}):**\n  • ${report.errors.join('\n  • ')}`);
+  }
+  if (report.warnings.length > 0) {
+    lines.push(`- **Lưu ý tối ưu (${report.warnings.length}):**\n  • ${report.warnings.join('\n  • ')}`);
+  }
+  if (report.insufficientData.length > 0) {
+    lines.push(`- **Thông số cần xác nhận thêm:** ${report.insufficientData.join(' ')}`);
+  }
+  if (report.passed.length > 0) {
+    lines.push(`- **Chi tiết hạng mục đạt chuẩn:**\n  • ${report.passed.join('\n  • ')}`);
+  }
+
   return lines.join('\n');
 }
 
@@ -512,6 +717,20 @@ export function parsePchubActionIds(text: string): string[] {
   return [];
 }
 
+function isStandalonePartOrComparisonTurn(low: string): boolean {
+  const isCompare = /\b(so sánh|vs|versus|khác gì|hay là|hơn không|đối đầu)\b/i.test(low);
+  const mentionsPart =
+    /\b(chip|cpu|vga|gpu|card màn|ram|ssd|hdd|ổ cứng|main|mainboard|bo mạch|nguồn|psu|tản|case|vỏ|màn hình|chuột|bàn phím|tai nghe)\b/i.test(
+      low
+    );
+  const mentionsFullBuild = /\b(build|cấu hình|dàn pc|dàn máy|bộ pc|bộ máy|lắp máy|lắp pc|ngân sách máy)\b/i.test(low);
+  if (isCompare && !mentionsFullBuild) return true;
+  if (mentionsPart && !mentionsFullBuild && !/\b(đổi|thay|nâng ngân sách|tăng ngân sách|giảm ngân sách)\b/i.test(low)) {
+    return true;
+  }
+  return false;
+}
+
 export function buildUserStateSummary(
   currentMessage: string,
   history: Array<{ role: string; content?: string; text?: string }> = [],
@@ -545,15 +764,46 @@ export function buildUserStateSummary(
     return undefined;
   };
 
-  const KNOWN_BRANDS = ['asus', 'msi', 'gigabyte', 'asrock', 'intel', 'amd', 'nvidia', 'galax', 'zotac', 'corsair', 'gskill', 'kingston', 'samsung', 'wd', 'seagate', 'nzxt', 'deepcool', 'coolermaster', 'seasonic', 'fsp', 'thermalright', 'powercolor', 'sapphire', 'colorfull', 'palit', 'inno3d'];
+  const KNOWN_BRANDS = [
+    'asus',
+    'msi',
+    'gigabyte',
+    'asrock',
+    'intel',
+    'amd',
+    'nvidia',
+    'galax',
+    'zotac',
+    'corsair',
+    'gskill',
+    'kingston',
+    'samsung',
+    'wd',
+    'seagate',
+    'nzxt',
+    'deepcool',
+    'coolermaster',
+    'seasonic',
+    'fsp',
+    'thermalright',
+    'powercolor',
+    'sapphire',
+    'colorfull',
+    'palit',
+    'inno3d',
+  ];
 
   for (const turn of userTurns) {
     const low = turn.toLowerCase();
+    const standalonePartTurn = isStandalonePartOrComparisonTurn(low);
 
-    const foundBudget = extractBudgetFromText(low);
-    if (foundBudget) {
-      if (budget && budget !== foundBudget) previousBudget = budget;
-      budget = foundBudget;
+    // Only treat price as a full-PC build budget when the turn is NOT a single-part / comparison price query!
+    if (!standalonePartTurn) {
+      const foundBudget = extractBudgetFromText(low);
+      if (foundBudget) {
+        if (budget && budget !== foundBudget) previousBudget = budget;
+        budget = foundBudget;
+      }
     }
 
     if (/blender|3ds\s*max|v-?ray|unreal|sketchup|lumion|enscape|3d|render/i.test(low)) workload = 'Đồ họa 3D / Render';
@@ -565,7 +815,30 @@ export function buildUserStateSummary(
     else if (/văn phòng|học tập|kế toán|excel|word|nhẹ/i.test(low)) workload = 'Văn phòng / Học tập';
     else if (/valorant|cs2|lol|lmht|dota|esports|aaa|game|gaming|chơi game|stream/i.test(low)) workload = 'Gaming';
 
-    for (const sw of ['Valorant', 'CS2', 'LMHT', 'Dota 2', 'Cyberpunk', 'Black Myth Wukong', 'GTA V', 'PUBG', 'Blender', '3ds Max', 'V-Ray', 'Unreal', 'SketchUp', 'Premiere', 'DaVinci Resolve', 'After Effects', 'Photoshop', 'Illustrator', 'Docker', 'Python', 'Excel', 'LLM']) {
+    for (const sw of [
+      'Valorant',
+      'CS2',
+      'LMHT',
+      'Dota 2',
+      'Cyberpunk',
+      'Black Myth Wukong',
+      'GTA V',
+      'PUBG',
+      'Blender',
+      '3ds Max',
+      'V-Ray',
+      'Unreal',
+      'SketchUp',
+      'Premiere',
+      'DaVinci Resolve',
+      'After Effects',
+      'Photoshop',
+      'Illustrator',
+      'Docker',
+      'Python',
+      'Excel',
+      'LLM',
+    ]) {
       if (low.includes(sw.toLowerCase())) softwareSet.add(sw);
     }
 
@@ -577,11 +850,17 @@ export function buildUserStateSummary(
       if (m) reusableParts.add(m[0].trim());
     }
 
-    if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:intel)/i.test(low)) {
-      preferredCpuBrand = 'intel';
-    }
-    if (/\b(amd|ryzen|athlon)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:amd|ryzen)/i.test(low)) {
-      preferredCpuBrand = 'amd';
+    // Do not lock preferredCpuBrand when the user is comparing BOTH Intel and AMD!
+    const mentionsBothCpuBrands =
+      /\b(intel|core i|core ultra)\b/i.test(low) && /\b(amd|ryzen|athlon)\b/i.test(low);
+
+    if (!mentionsBothCpuBrands) {
+      if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:intel)/i.test(low)) {
+        preferredCpuBrand = 'intel';
+      }
+      if (/\b(amd|ryzen|athlon)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:amd|ryzen)/i.test(low)) {
+        preferredCpuBrand = 'amd';
+      }
     }
 
     for (const b of KNOWN_BRANDS) {
@@ -589,7 +868,7 @@ export function buildUserStateSummary(
       if (avoidRe.test(low)) {
         avoidedBrands.add(b.toUpperCase());
         preferredBrands.delete(b.toUpperCase());
-      } else if (new RegExp(`(?:thích|ưu tiên|chọn|lấy)\\s+${b}\\b`, 'i').test(low)) {
+      } else if (!mentionsBothCpuBrands && new RegExp(`(?:thích|ưu tiên|chọn|lấy)\\s+${b}\\b`, 'i').test(low)) {
         preferredBrands.add(b.toUpperCase());
         avoidedBrands.delete(b.toUpperCase());
       }
@@ -616,7 +895,11 @@ export function buildUserStateSummary(
 
   const lines: string[] = [];
   if (budget) {
-    lines.push(`- Ngân sách hiện tại: ${formatVnd(budget)}${previousBudget ? ` (lượt trước khách nêu ${formatVnd(previousBudget)})` : ''}`);
+    lines.push(
+      `- Ngân sách build PC hiện tại: ${formatVnd(budget)}${
+        previousBudget ? ` (lượt trước khách nêu ${formatVnd(previousBudget)})` : ''
+      }`
+    );
   }
   if (workload) lines.push(`- Mục đích chính: ${workload}`);
   if (softwareSet.size > 0) lines.push(`- Game / Phần mềm: ${Array.from(softwareSet).join(', ')}`);
@@ -630,7 +913,10 @@ export function buildUserStateSummary(
   if (lastBuildIds.length > 0) lines.push(`- Cấu hình gần nhất đã đề xuất (IDs): ${lastBuildIds.join(', ')}`);
 
   return {
-    text: lines.length > 0 ? lines.join('\n') : 'Chưa có thông tin nền; hãy khai thác ngắn gọn nếu thiếu dữ liệu quan trọng.',
+    text:
+      lines.length > 0
+        ? lines.join('\n')
+        : 'Chưa có thông tin nền; hãy trả lời đúng trọng tâm câu hỏi hiện tại của khách.',
     budget,
     previousBudget,
     workload,

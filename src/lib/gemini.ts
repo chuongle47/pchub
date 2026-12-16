@@ -56,6 +56,7 @@ import {
   extractSocket,
   extractWattage,
   formatReport,
+  formatSpecsSummary,
   formatVnd,
   parsePchubActionIds,
 } from './compatibility';
@@ -210,19 +211,22 @@ Phần nhận xét này là đánh giá hiệu năng cân bằng, tách biệt v
 5. Khuyến mãi: chỉ nhắc khi có trong dữ liệu, ghi rõ giá gốc, giá giảm và mức giảm.
 6. Khách đã nói hãng ưa thích hoặc né: tôn trọng, ghi nhớ cho các lượt sau. Nếu hãng đó thật sự không hợp nhu cầu, nói một lần, rõ ràng, rồi để khách quyết định.
 
-# ĐỊNH DẠNG TRẢ LỜI (KHUNG CHAT NHỎ)
-Khung chat hẹp, nên trình bày gọn:
+# ĐỊNH DẠNG TRẢ LỜI (KHUNG CHAT NHỎ — ĐÚNG TRỌNG TÂM)
+- **QUY TẮC SỐ 1 (ĐÚNG TRỌNG TÂM):** Khách hỏi gì trả lời đúng việc đó! Nếu khách hỏi **so sánh linh kiện/hãng** (VD: "so sánh chip AMD và Intel tầm 10 triệu", "RTX 4060 hay RX 7600") hoặc **tư vấn 1 linh kiện lẻ** (CPU, VGA, RAM, SSD, Màn hình...), hãy lập bảng so sánh/đề xuất đúng linh kiện đó kèm thông số, giá thật tại PCHub, ưu/nhược điểm kiến trúc từng bên và chốt khuyến nghị rõ ràng. **TUYỆT ĐỐI KHÔNG tự ý lên cấu hình PC trọn bộ 8 món** khi khách chỉ hỏi so sánh hoặc hỏi mua lẻ 1 linh kiện!
 - Câu hỏi đơn giản: trả lời 1-4 câu, vào thẳng câu trả lời.
-- Đề xuất cấu hình:
-  1) Tóm tắt nhu cầu (1 dòng) + **Vì sao nên chọn cấu hình PC này cho mục đích đó** (2-3 câu nêu rõ giá trị thực tế cho đúng phần mềm/game/công việc: ưu tiên đúng linh kiện nào, giải quyết vấn đề gì, tránh lãng phí chỗ nào).
+- So sánh linh kiện / so sánh hãng:
+  1) Nhận định nhanh 1-2 câu về phân khúc giá khách đang hỏi.
+  2) Bảng so sánh sản phẩm thật trong kho PCHub: \`Sản phẩm | Hãng | Thông số kỹ thuật chính | Giá tại PCHub\`.
+  3) Phân tích điểm mạnh & điểm yếu thực tế của từng bên (kiến trúc, hiệu năng chơi game vs làm việc đa nhân, điện năng/nhiệt độ, nền tảng nâng cấp về sau).
+  4) Chốt khuyến nghị rõ ràng: **"Nên chọn A nếu..., nên chọn B nếu..."**.
+- Đề xuất cấu hình PC trọn bộ:
+  1) Tóm tắt nhu cầu (1 dòng) + **Vì sao nên chọn cấu hình PC này cho mục đích đó** (2-3 câu nêu rõ giá trị thực tế cho đúng phần mềm/game/công việc).
   2) Bảng linh kiện: \`Loại | Sản phẩm | Giá\`.
-  3) Lý do chọn từng món viết ngắn theo đúng nhu cầu ngay dưới bảng, không nhét vào ô bảng.
+  3) Lý do chọn từng món viết ngắn theo đúng nhu cầu ngay dưới bảng.
   4) Tổng tiền (giá tại PCHub, có thể thay đổi theo thời điểm) và so với ngân sách.
-  5) Tình trạng tương thích (từ \`<COMPAT_REPORT>\`), hiệu năng kỳ vọng thực tế (nói "khoảng...") và 1-2 điểm nâng cấp sau.
-- So sánh: bảng tối đa 4 dòng thông số, rồi 2-3 câu kết luận.
-- Chưa chốt ngân sách: đưa tối đa 3 mức (Tiết kiệm / Cân bằng / Hiệu năng cao), mỗi mức 1-2 dòng, không mức nào vượt ngân sách khách nêu. Sau khi khách chọn mức mới trình bày chi tiết.
-- Giá luôn định dạng 12.990.000 ₫. Không dùng quá nhiều in đậm hay biểu tượng cảm xúc.
-- Kết thúc bằng đúng một câu mời bước tiếp theo, không hỏi dồn nhiều câu.
+  5) **Đánh giá mức độ tương thích phần cứng** (lấy số liệu từ kết quả \`check_build\` / báo cáo tương thích, **TUYỆT ĐỐI KHÔNG in chuỗi thẻ \`<COMPAT_REPORT>\` thô ra màn hình**): nêu rõ **Mức độ tương thích (X/100%)**, **Mức tải nguồn PSU (~W / W, % tải & % dư tải)**, **Độ cân bằng CPU – VGA (Bottleneck %)**, các hạng mục đạt chuẩn, hiệu năng kỳ vọng thực tế và 1-2 điểm nâng cấp sau.
+- Chưa chốt ngân sách khi hỏi build PC: đưa tối đa 3 mức (Tiết kiệm / Cân bằng / Hiệu năng cao), mỗi mức 1-2 dòng, không mức nào vượt ngân sách khách nêu.
+- Giá luôn định dạng 12.990.000 ₫. Kết thúc bằng đúng một câu mời bước tiếp theo, không hỏi dồn nhiều câu.
 
 # HÀNH ĐỘNG TRÊN GIAO DIỆN (TÙY CHỌN)
 Chỉ dùng khi hệ thống có bật tính năng này. Sau khi đề xuất cấu hình và <COMPAT_REPORT> không có LỖI, bạn có thể thêm ở cuối câu trả lời đúng một khối sau, không giải thích gì thêm về khối này:
@@ -288,10 +292,10 @@ ${compatReportText}
   }
 
   const candidateModels = [
-    'gemini-2.5-flash',
-    'gemini-2.5-pro',
-    'gemini-flash-latest',
-    'gemini-pro-latest',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash-lite',
   ];
 
   const baseContents: any[] = [
@@ -380,7 +384,7 @@ ${compatReportText}
               maxOutputTokens: 2800,
             },
           }),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(9500),
         });
 
         if (!response.ok) {
@@ -612,25 +616,185 @@ function getSmartLocalAdvisorReply(
 
   const userState = opts?.userState || buildUserStateSummary(message, _history);
 
-  // Vague PC build request without clear purpose & budget -> Ask max 3 concise questions
+  // =========================================================================
+  // 1. CHECK IF CUSTOMER ASKS ABOUT THEIR <CURRENT_BUILD> COMPATIBILITY
+  // =========================================================================
+  if (
+    opts?.initialCompatReport &&
+    !opts.initialCompatReport.isEmpty &&
+    /(tương thích|check|kiểm tra|cấu hình đang chọn|mức độ tương thích|nghẽn|nguồn đủ|hợp không)/i.test(lowerMsg) &&
+    !intent.isComparison
+  ) {
+    const r = opts.initialCompatReport;
+    const summaryLines: string[] = [
+      '**Đánh giá mức độ tương thích cấu hình bạn đang chọn trên Build PC:**',
+      '',
+      formatReport(r),
+      '',
+      `- **Tổng tiền cấu hình hiện tại (giá tại PCHub):** **${formatVnd(r.totalPrice)}** *(giá có thể thay đổi theo thời điểm)*.`,
+      '',
+      r.errors.length > 0
+        ? 'Bạn có muốn mình đề xuất ngay linh kiện thay thế tương thích 100% trong kho PCHub để xử lý triệt để mục xung đột trên không?'
+        : 'Cấu hình của bạn đã đạt độ đồng bộ kỹ thuật rất tốt! Bạn có muốn mình tối ưu thêm hiệu năng/giá hoặc kiểm tra phương án nâng cấp về sau không?',
+    ];
+    return {
+      text: summaryLines.join('\n'),
+      modelUsed: 'local-rule-advisor',
+      verifiedCompatReport: r,
+    };
+  }
+
+  // =========================================================================
+  // 2. COMPARISON QUERIES (e.g. "so sánh giữa chip AMD và Intel tầm 10 triệu", "RTX 4060 vs RX 7600")
+  //    Strictly compare the requested components/brands — NEVER build an unwanted 8-part PC!
+  // =========================================================================
+  if (
+    inStockCatalog.length > 0 &&
+    (intent.isComparison || ((intent.comparedBrands?.length || 0) >= 2 && !intent.isPcBuild))
+  ) {
+    const targetCat = intent.category && intent.category !== 'pc_build' ? intent.category : null;
+    const catPool = targetCat
+      ? inStockCatalog.filter((p) => {
+          const s = slotOfProduct(p);
+          return s === targetCat || `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase().includes(targetCat);
+        })
+      : inStockCatalog;
+
+    const basePool = (catPool.length > 0 ? catPool : inStockCatalog).filter((p) => p.price > 0);
+    const refPrice = intent.targetPrice || intent.maxPrice || intent.minPrice || 0;
+    const minWindow = intent.minPrice || (refPrice > 0 ? refPrice * 0.65 : 0);
+    const maxWindow = intent.maxPrice || (refPrice > 0 ? refPrice * 1.35 : Number.MAX_SAFE_INTEGER);
+
+    const matchesBrand = (p: CatalogProduct, bName: string) => {
+      const bLow = bName.toLowerCase();
+      const txt = `${p.brand_name || ''} ${p.name}`.toLowerCase();
+      if (bLow === 'nvidia') return /nvidia|geforce|rtx|gtx/.test(txt);
+      if (bLow === 'amd') return targetCat === 'cpu' ? /amd|ryzen|athlon/.test(txt) : /amd|ryzen|radeon|\brx\s*\d/.test(txt);
+      if (bLow === 'intel') return /intel|core\s*i|core\s*ultra/.test(txt);
+      return txt.includes(bLow);
+    };
+
+    const pickForPool = (pool: CatalogProduct[], limitCount: number) => {
+      const inWindow = pool.filter((p) => p.price >= minWindow && p.price <= maxWindow);
+      const source = inWindow.length > 0 ? inWindow : pool;
+      const sorted =
+        refPrice > 0
+          ? [...source].sort((a, b) => Math.abs(a.price - refPrice) - Math.abs(b.price - refPrice))
+          : [...source].sort((a, b) => a.price - b.price);
+      return sorted.slice(0, limitCount);
+    };
+
+    let comparedItems: CatalogProduct[] = [];
+    const brandsToCompare = intent.comparedBrands && intent.comparedBrands.length >= 2 ? intent.comparedBrands : [];
+
+    if (brandsToCompare.length >= 2) {
+      const perBrand = brandsToCompare.length === 2 ? 2 : 1;
+      for (const bName of brandsToCompare) {
+        const bPool = basePool.filter((p) => matchesBrand(p, bName));
+        for (const picked of pickForPool(bPool, perBrand)) {
+          if (!comparedItems.some((x) => x.id === picked.id)) {
+            comparedItems.push(picked);
+          }
+        }
+      }
+    } else {
+      // Compare specific models/keywords or top alternatives in the requested price tier
+      const queryTokens = lowerMsg
+        .split(/[\s,.\-_/]+/)
+        .filter((t) => t.length >= 3 && !['sánh', 'giữa', 'chip', 'tầm', 'triệu', 'khoảng', 'chọn', 'hay', 'với'].includes(t));
+      const tokenMatches = basePool.filter((p) => queryTokens.some((tk) => p.name.toLowerCase().includes(tk)));
+      comparedItems = pickForPool(tokenMatches.length >= 2 ? tokenMatches : basePool, 4);
+    }
+
+    if (comparedItems.length >= 2) {
+      const catLabel = intent.categoryName || (targetCat ? slotLabelVi(targetCat) : 'Linh kiện');
+      const priceContext = refPrice > 0 ? ` trong tầm giá **${formatVnd(refPrice)}**` : '';
+      const tableRows = comparedItems.map((p) => {
+        const brandLabel =
+          brandsToCompare.find((b) => matchesBrand(p, b)) || p.brand_name || 'Chính hãng';
+        return `| ${p.name} | ${brandLabel} | ${formatSpecsSummary(p)} | ${formatVnd(p.price)} |`;
+      });
+
+      let prosConsBlock = '';
+      let recommendationBlock = '';
+      const hasAmd = brandsToCompare.some((b) => b.toLowerCase() === 'amd');
+      const hasIntel = brandsToCompare.some((b) => b.toLowerCase() === 'intel');
+      const hasNvidia = brandsToCompare.some((b) => b.toLowerCase() === 'nvidia');
+
+      if (targetCat === 'cpu' && hasAmd && hasIntel) {
+        const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
+        const intelBest = comparedItems.find((p) => matchesBrand(p, 'Intel'));
+        prosConsBlock =
+          `**Phân tích chuyên sâu AMD vs Intel ở phân khúc này:**\n` +
+          `- **Về phía AMD (${amdBest?.name || 'Ryzen'}):**\n` +
+          `  • *Điểm mạnh:* Kiến trúc nhân lớn hiệu suất IPC cao, tối ưu FPS gaming (đặc biệt game eSports & AAA), mức tiêu thụ điện/tỏa nhiệt mát hơn khi chơi game và nền tảng socket **AM5 (DDR5)** có vòng đời nâng cấp CPU mới rất dài.\n` +
+          `  • *Điểm yếu:* Ít nhân phụ (E-core) hơn Intel ở cùng tầm giá khi render/nén file nặng đồng thời; dòng AM5 bắt buộc đi cùng RAM DDR5.\n` +
+          `- **Về phía Intel (${intelBest?.name || 'Intel Core'}):**\n` +
+          `  • *Điểm mạnh:* Kiến trúc lai (P-Core + E-Core) cho tổng số nhân/luồng vượt trội, đa nhiệm nặng mượt (vừa làm việc, dựng Premiere có iGPU QuickSync trên bản không đuôi F, vừa mở nhiều tác vụ) và linh hoạt chọn Mainboard DDR4 hoặc DDR5.\n` +
+          `  • *Điểm yếu:* Điện năng tiêu thụ và nhiệt lượng khi full-load đa nhân cao hơn (cần tản khí tháp đôi hoặc AIO 240mm/360mm tốt), socket LGA1700 đã ở cuối vòng đời nâng cấp.`;
+        recommendationBlock =
+          `**Khuyến nghị chốt chọn tại PCHub:**\n` +
+          `- **Nên chọn AMD (${amdBest?.name || 'Ryzen'})** nếu bạn ưu tiên **chơi game FPS cao, máy chạy mát/tiết kiệm điện** và muốn nền tảng AM5 dễ nâng cấp CPU đời mới sau 2–4 năm.\n` +
+          `- **Nên chọn Intel (${intelBest?.name || 'Intel Core'})** nếu bạn làm **đa nhiệm nặng, dựng video Premiere, render CPU nhiều luồng** hoặc muốn tận dụng bo mạch chủ linh hoạt trong tầm giá.`;
+      } else if (targetCat === 'gpu' && hasNvidia && hasAmd) {
+        const nvBest = comparedItems.find((p) => matchesBrand(p, 'NVIDIA'));
+        const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
+        prosConsBlock =
+          `**Phân tích chuyên sâu NVIDIA vs AMD ở phân khúc này:**\n` +
+          `- **NVIDIA (${nvBest?.name || 'GeForce RTX'}):** Mạnh vượt trội về hệ sinh thái **CUDA / OptiX** (Blender, 3D, AI/LLM), công nghệ **DLSS + Frame Generation**, Ray Tracing và bộ mã hóa **NVENC** cho livestream/dựng phim; tiết kiệm điện hơn. Đánh đổi là dung lượng VRAM thường ít hơn AMD ở cùng mức giá.\n` +
+          `- **AMD (${amdBest?.name || 'Radeon RX'}):** Lợi thế lớn về **hiệu năng thuần (Rasterization) trên giá tiền** và dung lượng VRAM hào phóng cho gaming 1080p/2K không bật Ray Tracing. Điểm yếu là hiệu năng Blender/AI CUDA và Ray Tracing kém hơn NVIDIA.`;
+        recommendationBlock =
+          `**Khuyến nghị chốt chọn tại PCHub:**\n` +
+          `- **Nên chọn NVIDIA (${nvBest?.name || 'RTX'})** nếu bạn vừa chơi game có Ray Tracing/DLSS, vừa làm **đồ họa 3D, dựng phim hoặc chạy AI**.\n` +
+          `- **Nên chọn AMD (${amdBest?.name || 'Radeon'})** nếu mục tiêu 100% là **chơi game thuần lấy FPS cao nhất trên mỗi đồng chi phí**.`;
+      } else {
+        const cheapest = [...comparedItems].sort((a, b) => a.price - b.price)[0];
+        const highest = [...comparedItems].sort((a, b) => b.price - a.price)[0];
+        prosConsBlock =
+          `**Nhận xét nhanh hiệu năng / giá thành (P/P):**\n` +
+          `- **Phương án tối ưu chi phí ("điểm ngọt"):** **${cheapest.name}** (${formatVnd(cheapest.price)}) có mức giá dễ tiếp cận nhất trong nhóm, đáp ứng tốt nhu cầu phổ thông – tầm trung.\n` +
+          `- **Phương án hiệu năng/trang bị cao hơn:** **${highest.name}** (${formatVnd(highest.price)}) nhỉnh hơn về thông số phần cứng, tản nhiệt/linh kiện cấp nguồn và dư địa tải nặng lâu dài.`;
+        recommendationBlock =
+          `**Khuyến nghị chốt chọn tại PCHub:** Chọn **${cheapest.name}** nếu bạn muốn tối ưu ngân sách hiệu quả nhất; chọn **${highest.name}** nếu bạn ưu tiên hiệu năng cao và độ bền tải nặng dài hạn.`;
+      }
+
+      return {
+        text:
+          `Dưới đây là so sánh trực tiếp **${catLabel}**${
+            brandsToCompare.length >= 2 ? ` giữa **${brandsToCompare.join(' và ')}**` : ''
+          }${priceContext} dựa trên sản phẩm đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n\n` +
+          `| Sản phẩm | Hãng | Thông số chính | Giá tại PCHub |\n` +
+          `| :--- | :--- | :--- | :--- |\n` +
+          tableRows.join('\n') +
+          `\n\n${prosConsBlock}\n\n${recommendationBlock}\n\n` +
+          `Bạn đang dùng (hoặc dự định ghép với) **Mainboard / màn hình và tác vụ chính** nào để mình chốt chính xác 1 mẫu hợp nhất cho bạn nhé?`,
+        modelUsed: 'local-rule-advisor',
+        verifiedBuildProducts: comparedItems,
+      };
+    }
+  }
+
+  // =========================================================================
+  // 3. VAGUE PC BUILD REQUEST -> ASK MAX 3 CONCISE CLARIFYING QUESTIONS
+  // =========================================================================
   const isBuildIntent =
-    intent.isPcBuild ||
-    intent.category === 'pc_build' ||
-    /build|cấu hình|lắp máy|dàn pc|dàn máy|bộ pc/i.test(lowerMsg) ||
-    (userState.lastBuildIds.length > 0 && /(đổi|thay|bỏ|chuyển|nâng|hạ|rẻ hơn|mạnh hơn|tăng|giảm|ngân sách)/i.test(lowerMsg));
+    !intent.isComparison &&
+    !intent.isSingleComponentQuery &&
+    (intent.isPcBuild ||
+      intent.category === 'pc_build' ||
+      /\b(build|cấu hình|lắp máy|dàn pc|dàn máy|bộ pc)\b/i.test(lowerMsg) ||
+      (userState.lastBuildIds.length > 0 &&
+        /\b(đổi|thay|bỏ|chuyển\s*sang|nâng|hạ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(lowerMsg)));
 
   const hasBudget = Boolean(
-    intent.targetPrice ||
-    intent.maxPrice ||
-    userState.budget ||
-    /\d+\s*(tr|triệu|m|củ)/i.test(lowerMsg)
+    intent.targetPrice || intent.maxPrice || userState.budget || /\d+\s*(tr|triệu|m|củ)/i.test(lowerMsg)
   );
   const hasSpecificWorkload = Boolean(
     intent.workload ||
-    userState.workload ||
-    /gaming|chơi game|valorant|cs2|lol|lmht|aaa|đồ họa|photoshop|blender|3d|premiere|davinci|văn phòng|lập trình|docker|ai|llm|nas/i.test(
-      lowerMsg
-    )
+      userState.workload ||
+      /gaming|chơi game|valorant|cs2|lol|lmht|aaa|đồ họa|photoshop|blender|3d|premiere|davinci|văn phòng|lập trình|docker|ai|llm|nas/i.test(
+        lowerMsg
+      )
   );
 
   if (isBuildIntent && !hasBudget && !hasSpecificWorkload && (!opts?.initialCompatReport || opts.initialCompatReport.isEmpty)) {
@@ -641,46 +805,6 @@ function getSmartLocalAdvisorReply(
         '2. **Mục đích chính & phần mềm/game** bạn dùng (VD: Valorant/CS2, game AAA 2K, Photoshop, Blender, Premiere, lập trình)?\n' +
         '3. Bạn **đã có màn hình / linh kiện nào tái sử dụng** chưa và có ưu tiên gì đặc biệt (máy êm, nhỏ gọn, dễ nâng cấp sau)?',
       modelUsed: 'local-rule-advisor',
-    };
-  }
-
-  // Check if customer asks about their CURRENT_BUILD compatibility
-  if (
-    opts?.initialCompatReport &&
-    !opts.initialCompatReport.isEmpty &&
-    /(tương thích|check|kiểm tra|cấu hình đang chọn|lỗi|nghẽn|nguồn đủ|hợp không)/i.test(lowerMsg)
-  ) {
-    const r = opts.initialCompatReport;
-    const summaryLines: string[] = [
-      '**Kiểm tra cấu hình bạn đang chọn trên Build PC (theo \`<COMPAT_REPORT>\`):**',
-      '',
-    ];
-    if (r.errors.length > 0) {
-      summaryLines.push(`- **LỖI (Không tương thích):** ${r.errors.join(' ')}`);
-    } else {
-      summaryLines.push('- **LỖI:** Không có.');
-    }
-    if (r.warnings.length > 0) {
-      summaryLines.push(`- **CẢNH BÁO:** ${r.warnings.join(' ')}`);
-    }
-    if (r.insufficientData.length > 0) {
-      summaryLines.push(
-        `- **CHƯA ĐỦ DỮ LIỆU:** ${r.insufficientData.join(' ')} (PCHub chưa đủ thông số để xác nhận mục này, bạn có thể hỏi nhân viên).`
-      );
-    }
-    if (r.passed.length > 0) {
-      summaryLines.push(`- **ĐÃ XÁC NHẬN ĐẠT:** ${r.passed.join(' ')}`);
-    }
-    summaryLines.push(
-      `- **TỔNG TIỀN (giá tại PCHub):** **${r.totalPrice.toLocaleString('vi-VN')}₫** *(giá có thể thay đổi theo thời điểm)*.`
-    );
-    summaryLines.push(
-      `- **CÔNG SUẤT ƯỚC TÍNH:** ~**${r.estimatedWattage}W** (khuyến nghị nguồn từ **${r.recommendedPsu}W**).`
-    );
-    return {
-      text: summaryLines.join('\n'),
-      modelUsed: 'local-rule-advisor',
-      verifiedCompatReport: r,
     };
   }
 
@@ -1279,7 +1403,7 @@ function getSmartLocalAdvisorReply(
           tableRows.join('\n') +
           `\n\n**Lý do chọn từng linh kiện:**\n${reasonLines.join('\n')}\n\n` +
           `**Tổng tiền (giá tại PCHub):** ${formatVnd(report.totalPrice)} *(giá có thể thay đổi theo thời điểm)*. ${budgetNote}${prevChangeNote}\n\n` +
-          `**Tương thích (từ \`<COMPAT_REPORT>\`):**\n${formattedReport}\n\n` +
+          `**Đánh giá mức độ tương thích phần cứng:**\n${formattedReport}\n\n` +
           `${perfExpectation}\n\n` +
           `${balanceLine}\n\n` +
           `Bạn có muốn chốt cấu hình này đưa sang PC Builder hoặc đổi món nào theo hãng bạn thích không?${actionBlock}`,
@@ -1291,42 +1415,51 @@ function getSmartLocalAdvisorReply(
     }
   }
 
-  // Specific category or brand search strictly from <CATALOG>
-  const matchedProducts = inStockCatalog
-    .filter((p) => {
-      if (intent.category && intent.category !== 'pc_build') {
-        const s = slotOfProduct(p);
-        if (s !== intent.category && !`${p.category_slug} ${p.category_name}`.toLowerCase().includes(intent.category)) {
-          return false;
-        }
+  // Specific category or brand search strictly from <CATALOG> (sorted closely to target price when given)
+  const targetRefPrice = intent.targetPrice || intent.maxPrice || 0;
+  const matchedPool = inStockCatalog.filter((p) => {
+    if (p.price <= 0) return false;
+    if (intent.category && intent.category !== 'pc_build') {
+      const s = slotOfProduct(p);
+      if (s !== intent.category && !`${p.category_slug} ${p.category_name}`.toLowerCase().includes(intent.category)) {
+        return false;
       }
-      if (intent.brand) {
-        const b = intent.brand.toLowerCase();
-        if (!p.name.toLowerCase().includes(b) && !(p.brand_name || '').toLowerCase().includes(b)) {
-          return false;
-        }
+    }
+    if (intent.brand) {
+      const b = intent.brand.toLowerCase();
+      if (!p.name.toLowerCase().includes(b) && !(p.brand_name || '').toLowerCase().includes(b)) {
+        return false;
       }
-      if (intent.maxPrice && p.price > intent.maxPrice * 1.1) return false;
-      if (intent.minPrice && p.price < intent.minPrice * 0.9) return false;
-      return true;
-    })
-    .slice(0, 5);
+    }
+    if (intent.maxPrice && p.price > intent.maxPrice * 1.15) return false;
+    if (intent.minPrice && p.price < intent.minPrice * 0.85) return false;
+    return true;
+  });
+
+  const matchedProducts = (
+    targetRefPrice > 0
+      ? [...matchedPool].sort((a, b) => Math.abs(a.price - targetRefPrice) - Math.abs(b.price - targetRefPrice))
+      : [...matchedPool].sort((a, b) => a.price - b.price)
+  ).slice(0, 5);
 
   if (matchedProducts.length > 0) {
     const minP = Math.min(...matchedProducts.map((p) => p.price));
+    const sweetSpot = matchedProducts[0];
     const rows = matchedProducts.map((p) => {
       const diff = p.price - minP;
-      const diffText = diff === 0 ? 'Thấp nhất nhóm' : `+${diff.toLocaleString('vi-VN')}₫`;
-      return `| ${p.name} | ${p.brand_name || 'Chính hãng'} | ${p.price.toLocaleString('vi-VN')}₫ | ${diffText} |`;
+      const diffText = diff === 0 ? 'Thấp nhất nhóm' : `+${formatVnd(diff)}`;
+      return `| ${p.name} | ${p.brand_name || 'Chính hãng'} | ${formatSpecsSummary(p)} | ${formatVnd(p.price)} (${diffText}) |`;
     });
     return {
       text:
-        `Dưới đây là các sản phẩm đang còn hàng trong dữ liệu **PCHub** phù hợp với yêu cầu của bạn *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n\n` +
-        `| Sản phẩm | Hãng | Giá tại PCHub | Chênh lệch |\n` +
+        `Dưới đây là các mẫu **${intent.categoryName || 'linh kiện'}** đang còn hàng tại **PCHub** sát nhất với yêu cầu của bạn *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n\n` +
+        `| Sản phẩm | Hãng | Thông số chính | Giá tại PCHub |\n` +
         `| :--- | :--- | :--- | :--- |\n` +
         rows.join('\n') +
-        `\n\n👉 Bạn đang ưu tiên **tiết kiệm chi phí**, **hiệu năng cao**, hay **độ bền/bảo hành** để mình chốt giúp mẫu phù hợp nhất nhé?`,
+        `\n\n**Gợi ý điểm ngọt (P/P):** **${sweetSpot.name}** (${formatVnd(sweetSpot.price)}) hiện là lựa chọn cân bằng nhất trong tầm giá của bạn.\n\n` +
+        `Bạn dự định ghép linh kiện này với cấu hình hiện có nào (Mainboard / Nguồn / Màn hình) để mình kiểm tra độ tương thích 100% giúp bạn nhé?`,
       modelUsed: 'local-rule-advisor',
+      verifiedBuildProducts: matchedProducts.slice(0, 4),
     };
   }
 
@@ -1484,13 +1617,11 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
   const apiKey = getGeminiApiKey();
   const prompt = buildCompatibilityPrompt(selected);
 
-  // Models in priority order - gemini-3.5-flash confirmed working, newer ones often 503/timeout
   const candidateModels = [
-    'gemini-3.5-flash',       // ✅ Confirmed stable
-    'gemini-3.5-flash-lite',  // Lighter, fallback
-    'gemini-3.6-flash',       // Sometimes works
-    'gemini-2.5-flash',       // Older but available
-    'gemini-flash-latest',    // Alias fallback
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash-lite',
   ];
 
   let lastError: any = null;

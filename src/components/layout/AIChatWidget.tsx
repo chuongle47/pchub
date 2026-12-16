@@ -149,6 +149,18 @@ type RecommendedProduct = {
 };
 
 type CompatSummary = {
+  compatibilityScore?: number;
+  compatibilityLevel?: string;
+  checksPassedCount?: number;
+  checksTotalCount?: number;
+  psuWattage?: number | null;
+  psuLoadPercent?: number | null;
+  psuHeadroomPercent?: number | null;
+  bottleneck?: {
+    percent: number;
+    level: string;
+    detail: string;
+  };
   errors: string[];
   warnings: string[];
   insufficientData: string[];
@@ -791,36 +803,82 @@ export default function AIChatWidget() {
                         renderFormattedText(message.text)
                       )}
 
-                      {/* Compat Summary Badge Strip when verified via check_build / COMPAT_REPORT */}
-                      {message.from === 'ai' && message.compatSummary && !message.compatSummary.isEmpty && (
-                        <div
-                          style={{
-                            marginTop: '12px',
-                            padding: '10px 12px',
-                            borderRadius: '10px',
-                            background: message.compatSummary.errors.length > 0 ? '#fef2f2' : '#f0fdf4',
-                            border: `1px solid ${message.compatSummary.errors.length > 0 ? '#fecaca' : '#bbf7d0'}`,
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '8px 14px',
-                            fontSize: '11.5px',
-                            color: '#1e293b',
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 800, color: message.compatSummary.errors.length > 0 ? '#dc2626' : '#15803d' }}>
-                            {message.compatSummary.errors.length > 0 ? <AlertTriangle size={14} /> : <ShieldCheck size={14} />}
-                            {message.compatSummary.errors.length > 0
-                              ? `${message.compatSummary.errors.length} lỗi tương thích`
-                              : 'Đã xác nhận đạt tương thích'}
-                          </span>
-                          <span>
-                            Công suất ước tính: <strong>~{message.compatSummary.estimatedWattage}W</strong> (PSU ≥ {message.compatSummary.recommendedPsu}W)
-                          </span>
-                          <span>
-                            Tổng từ báo cáo: <strong>{message.compatSummary.totalPrice.toLocaleString('vi-VN')}₫</strong>
-                          </span>
-                        </div>
-                      )}
+                      {/* Compat Summary Card with Score Meter, PSU Load %, and Bottleneck % */}
+                      {message.from === 'ai' && message.compatSummary && !message.compatSummary.isEmpty && (() => {
+                        const cs = message.compatSummary;
+                        const hasErr = cs.errors.length > 0;
+                        const score =
+                          typeof cs.compatibilityScore === 'number'
+                            ? cs.compatibilityScore
+                            : hasErr
+                            ? 45
+                            : cs.warnings.length > 0
+                            ? 90
+                            : 98;
+                        const barColor = hasErr ? '#dc2626' : score >= 92 ? '#16a34a' : '#d97706';
+                        const bgColor = hasErr ? '#fef2f2' : score >= 92 ? '#f0fdf4' : '#fffbeb';
+                        const borderColor = hasErr ? '#fecaca' : score >= 92 ? '#bbf7d0' : '#fde68a';
+
+                        return (
+                          <div
+                            style={{
+                              marginTop: '12px',
+                              padding: '12px 14px',
+                              borderRadius: '12px',
+                              background: bgColor,
+                              border: `1px solid ${borderColor}`,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '8px',
+                              fontSize: '12px',
+                              color: '#1e293b',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, color: barColor, fontSize: '12.5px' }}>
+                                {hasErr ? <AlertTriangle size={15} /> : <ShieldCheck size={15} />}
+                                Mức độ tương thích: {score}% — {cs.compatibilityLevel || (hasErr ? `${cs.errors.length} lỗi xung đột` : 'Tương thích hoàn toàn')}
+                              </span>
+                              {typeof cs.checksPassedCount === 'number' && typeof cs.checksTotalCount === 'number' && cs.checksTotalCount > 0 && (
+                                <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569', background: 'rgba(255,255,255,0.75)', padding: '2px 8px', borderRadius: '999px', border: '1px solid rgba(148,163,184,0.35)' }}>
+                                  Đạt {cs.checksPassedCount}/{cs.checksTotalCount} tiêu chí kỹ thuật
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Score Progress Bar */}
+                            <div style={{ width: '100%', height: '7px', borderRadius: '999px', background: 'rgba(148, 163, 184, 0.25)', overflow: 'hidden' }}>
+                              <div
+                                style={{
+                                  width: `${Math.max(8, Math.min(100, score))}%`,
+                                  height: '100%',
+                                  borderRadius: '999px',
+                                  background: barColor,
+                                  transition: 'width 0.35s ease',
+                                }}
+                              />
+                            </div>
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: '11.5px', color: '#334155' }}>
+                              <span>
+                                Tải nguồn:{' '}
+                                <strong>
+                                  ~{cs.estimatedWattage}W
+                                  {cs.psuWattage ? ` / ${cs.psuWattage}W (${cs.psuLoadPercent}% tải)` : ` (PSU ≥ ${cs.recommendedPsu}W)`}
+                                </strong>
+                              </span>
+                              {cs.bottleneck?.level && (
+                                <span>
+                                  Độ nghẽn CPU–VGA: <strong>{cs.bottleneck.level}</strong>
+                                </span>
+                              )}
+                              <span>
+                                Tổng báo cáo: <strong>{cs.totalPrice.toLocaleString('vi-VN')}₫</strong>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Recommended Products Cards */}
                       {message.products && message.products.length > 0 && (
@@ -895,11 +953,16 @@ export default function AIChatWidget() {
                         </div>
                       )}
 
-                      {/* Apply Build to PC Builder */}
+                      {/* Apply Build to PC Builder (only when reply contains >= 3 distinct PC component slots) */}
                       {message.from === 'ai' &&
                         index > 0 &&
                         (Object.keys(extractBuildComponentsFromText(message.text)).length >= 3 ||
-                          (message.products && message.products.length >= 4)) && (
+                          (message.products &&
+                            new Set(
+                              message.products
+                                .map((p) => mapSlotFromText(`${p.category_slug || ''} ${p.category_name || ''} ${p.name}`))
+                                .filter(Boolean)
+                            ).size >= 3)) && (
                           <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #cbd5e1' }}>
                             <button
                               type="button"

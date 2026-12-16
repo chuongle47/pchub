@@ -118,8 +118,58 @@ function selectRepresentativeCatalog(
   maxItems = 135
 ): CatalogProduct[] {
   const lowerMsg = message.toLowerCase();
-  const isBuild = intent.isPcBuild || /build|cấu hình|lắp máy|dàn pc|dàn máy|bộ pc/i.test(lowerMsg);
+  const isBuild =
+    !intent.isComparison &&
+    !intent.isSingleComponentQuery &&
+    (intent.isPcBuild || /\b(build|cấu hình|lắp máy|dàn pc|dàn máy|bộ pc)\b/i.test(lowerMsg));
   const budget = intent.targetPrice || intent.maxPrice || 25000000;
+
+  // Multi-brand / Comparison query (e.g. "so sánh giữa chip AMD và Intel tầm 10 triệu"):
+  // Select balanced in-stock products from EVERY compared brand around the target price!
+  if (!isBuild && (intent.isComparison || (intent.comparedBrands && intent.comparedBrands.length >= 2))) {
+    const targetSlot = intent.category && intent.category !== 'pc_build' ? intent.category : null;
+    const inStock = filteredProducts.filter((p) => (p.stock === undefined || Number(p.stock) > 0) && p.price > 0);
+    const catPool = targetSlot
+      ? inStock.filter((p) => {
+          const s = getSlotBucketKey(p);
+          const cTxt = `${s} ${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
+          return s === targetSlot || cTxt.includes(targetSlot);
+        })
+      : inStock;
+
+    const activePool = catPool.length > 0 ? catPool : inStock;
+    const picked = new Map<string, CatalogProduct>();
+    const refPrice = intent.targetPrice || intent.maxPrice || intent.minPrice || 0;
+
+    const sortByRefPrice = (arr: CatalogProduct[]) =>
+      refPrice > 0
+        ? [...arr].sort((a, b) => Math.abs(a.price - refPrice) - Math.abs(b.price - refPrice))
+        : [...arr].sort((a, b) => a.price - b.price);
+
+    if (intent.comparedBrands && intent.comparedBrands.length >= 2) {
+      const perBrandCap = Math.max(12, Math.floor(maxItems / intent.comparedBrands.length));
+      for (const bName of intent.comparedBrands) {
+        const bLow = bName.toLowerCase();
+        const brandItems = activePool.filter((p) => {
+          const txt = `${p.brand_name || ''} ${p.name}`.toLowerCase();
+          if (bLow === 'nvidia') return /nvidia|geforce|rtx|gtx/.test(txt);
+          if (bLow === 'amd') return /amd|ryzen|radeon|\brx\s*\d/.test(txt);
+          if (bLow === 'intel') return /intel|core\s*i|core\s*ultra/.test(txt);
+          return txt.includes(bLow);
+        });
+        for (const item of sortByRefPrice(brandItems).slice(0, perBrandCap)) {
+          picked.set(item.id, item);
+        }
+      }
+    }
+
+    for (const item of sortByRefPrice(activePool)) {
+      if (picked.size >= maxItems) break;
+      if (!picked.has(item.id)) picked.set(item.id, item);
+    }
+
+    return Array.from(picked.values()).slice(0, maxItems);
+  }
 
   if (isBuild) {
     const slotRatios: Record<string, number> = {
@@ -273,9 +323,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Only treat a follow-up turn as modifying the previous PC build if the user explicitly uses a swap/modify verb
+    // AND is NOT asking a standalone comparison or general advisory question (e.g. "so sánh giữa chip AMD và Intel tầm 10 triệu")!
+    const isStandaloneQuestion =
+      Boolean(currentIntent.isComparison) ||
+      /\b(so\s*sánh|khác\s*gì|khác\s*nhau|vs|versus|là\s*gì|giá\s*bao\s*nhiêu|nên\s*mua\s*hãng\s*nào|tư\s*vấn\s*lẻ)\b/i.test(
+        lowerMessage
+      ) ||
+      (Boolean(currentIntent.isSingleComponentQuery) &&
+        !/\b(đổi|thay|bỏ|giữ|nâng\s*ngân\s*sách|hạ\s*ngân\s*sách|tăng\s*ngân\s*sách|giảm\s*ngân\s*sách|trong\s*cấu\s*hình|của\s*bộ)\b/i.test(
+          lowerMessage
+        ));
+
     const isComponentSwapOrCustomization =
       hadPastBuild &&
-      /(muốn|đổi|thay|chuyển|lấy|dùng|nâng|hạ|thêm|bớt|chọn|amd|intel|ryzen|nvidia|rtx|vỏ|case|tản|nguồn|ram|ssd|main|trắng|đen|triệu|tr)/i.test(
+      !isStandaloneQuestion &&
+      /\b(đổi|thay|chuyển\s*sang|nâng|hạ|thêm|bớt|bỏ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(
         lowerMessage
       ) &&
       !(
@@ -284,17 +347,29 @@ export async function POST(request: NextRequest) {
       );
 
     const isCurrentExplicitBuild =
-      currentIntent.isPcBuild || currentIntent.category === 'pc_build' || isComponentSwapOrCustomization;
+      !isStandaloneQuestion &&
+      (currentIntent.isPcBuild || currentIntent.category === 'pc_build' || isComponentSwapOrCustomization);
     const hasCurrentExplicitCat =
       Boolean(currentIntent.category && currentIntent.category !== 'pc_build') && !isComponentSwapOrCustomization;
 
     let inheritedCategory = isComponentSwapOrCustomization ? 'pc_build' : currentIntent.category;
     let inheritedCategoryName = isComponentSwapOrCustomization ? 'PC Trọn Bộ' : currentIntent.categoryName;
-    let inheritedBrand = isComponentSwapOrCustomization ? undefined : currentIntent.brand;
-    let inheritedBrandSlug = isComponentSwapOrCustomization ? undefined : currentIntent.brandSlug;
+    let inheritedBrand =
+      isComponentSwapOrCustomization || (currentIntent.comparedBrands?.length || 0) >= 2
+        ? undefined
+        : currentIntent.brand;
+    let inheritedBrandSlug =
+      isComponentSwapOrCustomization || (currentIntent.comparedBrands?.length || 0) >= 2
+        ? undefined
+        : currentIntent.brandSlug;
     let isPcBuild = isCurrentExplicitBuild;
 
-    if (!isComponentSwapOrCustomization && (!hasCurrentExplicitCat || !inheritedBrand || !isPcBuild) && Array.isArray(history)) {
+    if (
+      !isStandaloneQuestion &&
+      !isComponentSwapOrCustomization &&
+      (!hasCurrentExplicitCat || !inheritedBrand || !isPcBuild) &&
+      Array.isArray(history)
+    ) {
       for (let i = history.length - 1; i >= 0; i--) {
         const turn = history[i];
         const turnText = typeof turn.content === 'string' ? turn.content : typeof turn.text === 'string' ? turn.text : '';
@@ -437,10 +512,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const distinctResolvedSlots = new Set(buildProductsResolved.map(getSlotBucketKey));
+    const isMultiSlotPcBuild = distinctResolvedSlots.size >= 3;
+
     const activeReport =
-      buildProductsResolved.length > 0
+      isMultiSlotPcBuild
         ? checkBuild(buildProductsResolved, compatRules)
-        : advisorResult.verifiedCompatReport || (!initialCompatReport.isEmpty ? initialCompatReport : null);
+        : advisorResult.verifiedCompatReport ||
+          (!intent.isComparison && !intent.isSingleComponentQuery && !initialCompatReport.isEmpty
+            ? initialCompatReport
+            : null);
 
     // 8. Persist conversation turn to Supabase ai_conversations for /tai-khoan/lich-su-ai & /admin/ai-advisor
     const nowIso = new Date().toISOString();
@@ -488,7 +569,12 @@ export async function POST(request: NextRequest) {
         reply: advisorResult.text,
         modelUsed: advisorResult.modelUsed,
         recommendedProducts,
-        actionIds: actionIds.length > 0 ? actionIds : buildProductsResolved.map((p) => String(p.id)),
+        actionIds:
+          actionIds.length > 0
+            ? actionIds
+            : isMultiSlotPcBuild
+            ? buildProductsResolved.map((p) => String(p.id))
+            : [],
         compatSummary: activeReport,
         timestamp: nowIso,
       },
