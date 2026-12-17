@@ -8,24 +8,42 @@ import { AdminHeader } from './AdminHeader';
 import { AdminQuickSearch } from './AdminQuickSearch';
 import { AdminToastProvider } from './AdminToast';
 import { createClient } from '@/lib/supabase/client';
-import { ShoppingCart, FileSpreadsheet, X } from 'lucide-react';
+import { ShoppingCart, FileSpreadsheet, Star, X } from 'lucide-react';
 
 interface AdminShellProps {
   children: React.ReactNode;
   userProfile: any;
+  badgeCounts?: {
+    orders?: number;
+    quotes?: number;
+    reviews?: number;
+  };
 }
 
-export function AdminShell({ children, userProfile }: AdminShellProps) {
+export function AdminShell({ children, userProfile, badgeCounts }: AdminShellProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [counts, setCounts] = useState({
+    orders: badgeCounts?.orders || 0,
+    quotes: badgeCounts?.quotes || 0,
+    reviews: badgeCounts?.reviews || 0,
+  });
   const [liveNotice, setLiveNotice] = useState<{
     id: string;
-    type: 'order' | 'quote';
+    type: 'order' | 'quote' | 'review';
     title: string;
     description: string;
   } | null>(null);
+
+  useEffect(() => {
+    setCounts({
+      orders: badgeCounts?.orders || 0,
+      quotes: badgeCounts?.quotes || 0,
+      reviews: badgeCounts?.reviews || 0,
+    });
+  }, [badgeCounts?.orders, badgeCounts?.quotes, badgeCounts?.reviews]);
 
   const supabase = createClient();
   const currentYear = new Date().getFullYear();
@@ -49,6 +67,7 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
         { event: 'INSERT', schema: 'public', table: 'orders' },
         (payload) => {
           const newOrder = payload.new as any;
+          setCounts((prev) => ({ ...prev, orders: prev.orders + 1 }));
           setLiveNotice({
             id: newOrder.id,
             type: 'order',
@@ -62,11 +81,26 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
         { event: 'INSERT', schema: 'public', table: 'quotes' },
         (payload) => {
           const newQuote = payload.new as any;
+          setCounts((prev) => ({ ...prev, quotes: prev.quotes + 1 }));
           setLiveNotice({
             id: newQuote.id,
             type: 'quote',
             title: '📋 Có yêu cầu báo giá mới!',
             description: `Khách hàng: ${newQuote.customer_name} (${newQuote.phone})`,
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'reviews' },
+        (payload) => {
+          const newRev = payload.new as any;
+          setCounts((prev) => ({ ...prev, reviews: prev.reviews + 1 }));
+          setLiveNotice({
+            id: newRev.id,
+            type: 'review',
+            title: '💬 Có bình luận mới chờ duyệt!',
+            description: `${newRev.customer_name || 'Khách hàng'}: ${String(newRev.content || '').replace(/^\[QA\|[^\]]+\]\s*/, '')}`,
           });
         }
       )
@@ -97,6 +131,7 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
           setCollapsed={setCollapsed}
           mobileOpen={mobileOpen}
           setMobileOpen={setMobileOpen}
+          badgeCounts={counts}
           userProfile={userProfile}
         />
 
@@ -106,6 +141,7 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
             onOpenMobileSidebar={() => setMobileOpen(true)}
             onOpenSearch={() => setSearchOpen(true)}
             userProfile={userProfile}
+            unreadCount={counts.orders + counts.quotes + counts.reviews}
           />
 
           {/* Main Content Area - Guaranteed 24-32px padding (16px on mobile) from sidebar and right edge */}
@@ -140,11 +176,15 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   liveNotice.type === 'order'
                     ? 'bg-emerald-50 text-emerald-600'
+                    : liveNotice.type === 'review'
+                    ? 'bg-amber-50 text-amber-600'
                     : 'bg-blue-50 text-blue-600'
                 }`}
               >
                 {liveNotice.type === 'order' ? (
                   <ShoppingCart className="w-5 h-5" />
+                ) : liveNotice.type === 'review' ? (
+                  <Star className="w-5 h-5" />
                 ) : (
                   <FileSpreadsheet className="w-5 h-5" />
                 )}
@@ -156,7 +196,13 @@ export function AdminShell({ children, userProfile }: AdminShellProps) {
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <Link
-                    href={liveNotice.type === 'order' ? '/admin/orders' : '/admin/quotes'}
+                    href={
+                      liveNotice.type === 'order'
+                        ? '/admin/orders'
+                        : liveNotice.type === 'review'
+                        ? '/admin/reviews'
+                        : '/admin/quotes'
+                    }
                     className="text-xs font-semibold text-blue-600 hover:text-blue-700"
                     onClick={() => setLiveNotice(null)}
                   >

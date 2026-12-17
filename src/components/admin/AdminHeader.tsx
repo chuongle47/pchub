@@ -113,7 +113,9 @@ export function AdminHeader({
           aria-label="Thông báo hệ thống"
         >
           <Bell className="w-5 h-5 text-slate-600" />
-          <span className="w-2 h-2 rounded-full bg-rose-600 absolute top-2.5 right-2.5" />
+          {unreadCount > 0 && (
+            <span className="w-2 h-2 rounded-full bg-rose-600 absolute top-2.5 right-2.5" />
+          )}
         </button>
 
         {/* User Account Dropdown with initial Q */}

@@ -22,6 +22,7 @@ import {
   Package,
   FileSpreadsheet,
   MessageSquare,
+  Star,
   Bot,
   X,
 } from 'lucide-react';
@@ -49,6 +50,7 @@ export function AdminSidebar({
   setCollapsed,
   mobileOpen,
   setMobileOpen,
+  badgeCounts,
   userProfile,
 }: SidebarProps) {
   const pathname = usePathname();
@@ -104,11 +106,13 @@ export function AdminSidebar({
       name: 'Đơn hàng',
       href: '/admin/orders',
       icon: ShoppingCart,
+      badgeKey: 'orders' as const,
     },
     {
       name: 'Báo giá PC',
       href: '/admin/quotes',
       icon: FileSpreadsheet,
+      badgeKey: 'quotes' as const,
     },
     {
       name: 'Tài khoản',
@@ -129,6 +133,12 @@ export function AdminSidebar({
       name: 'Cố vấn AI',
       href: '/admin/ai-advisor',
       icon: Bot,
+    },
+    {
+      name: 'Bình luận & Đánh giá',
+      href: '/admin/reviews',
+      icon: Star,
+      badgeKey: 'reviews' as const,
     },
     {
       name: 'Liên hệ & Hộp thư',
@@ -287,9 +297,9 @@ export function AdminSidebar({
                 {!collapsed && <span className="truncate">{item.name}</span>}
               </div>
 
-              {!collapsed && item.name === 'Đơn hàng' && (
+              {!collapsed && 'badgeKey' in item && item.badgeKey && (badgeCounts?.[item.badgeKey] ?? 0) > 0 && (
                 <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[#FEF3C7] text-[#78350F] tabular-nums">
-                  5
+                  {badgeCounts?.[item.badgeKey]}
                 </span>
               )}
             </Link>

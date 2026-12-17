@@ -2,16 +2,16 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Star,
   CheckCircle,
   EyeOff,
   Trash2,
   MessageSquare,
+  HelpCircle,
   Search,
-  Filter,
   Check,
-  X,
   Loader2,
   ExternalLink,
   CornerDownRight,
@@ -45,10 +45,14 @@ interface Props {
   initialReviews: ReviewItem[];
 }
 
+const QA_PREFIX_REGEX = /^\[QA\|([a-z0-9_-]+)\]\s*/i;
+
 export function ReviewDataTable({ initialReviews }: Props) {
+  const router = useRouter();
   const [reviews, setReviews] = useState<ReviewItem[]>(initialReviews);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'hidden'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'review' | 'qa'>('all');
   const [ratingFilter, setRatingFilter] = useState<number | 'all'>('all');
 
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
@@ -58,24 +62,31 @@ export function ReviewDataTable({ initialReviews }: Props) {
 
   const filtered = useMemo(() => {
     return reviews.filter((r) => {
+      const isQa = QA_PREFIX_REGEX.test(r.content || '');
+      const cleanText = (r.content || '').replace(QA_PREFIX_REGEX, '');
       const matchSearch =
         !search ||
         (r.customer_name && r.customer_name.toLowerCase().includes(search.toLowerCase())) ||
         (r.product?.name && r.product.name.toLowerCase().includes(search.toLowerCase())) ||
-        r.content.toLowerCase().includes(search.toLowerCase());
+        cleanText.toLowerCase().includes(search.toLowerCase());
 
       const matchStatus = statusFilter === 'all' || r.status === statusFilter;
-      const matchRating = ratingFilter === 'all' || r.rating === ratingFilter;
+      const matchType = typeFilter === 'all' || (typeFilter === 'qa' ? isQa : !isQa);
+      const matchRating = ratingFilter === 'all' || (!isQa && r.rating === ratingFilter);
 
-      return matchSearch && matchStatus && matchRating;
+      return matchSearch && matchStatus && matchType && matchRating;
     });
-  }, [reviews, search, statusFilter, ratingFilter]);
+  }, [reviews, search, statusFilter, typeFilter, ratingFilter]);
 
   const stats = useMemo(() => {
     const total = reviews.length;
     const pending = reviews.filter((r) => r.status === 'pending').length;
     const approved = reviews.filter((r) => r.status === 'approved').length;
-    const avg = total > 0 ? (reviews.reduce((acc, r) => acc + r.rating, 0) / total).toFixed(1) : '5.0';
+    const starOnly = reviews.filter((r) => !QA_PREFIX_REGEX.test(r.content || ''));
+    const avg =
+      starOnly.length > 0
+        ? (starOnly.reduce((acc, r) => acc + r.rating, 0) / starOnly.length).toFixed(1)
+        : '—';
     return { total, pending, approved, avg };
   }, [reviews]);
 
@@ -84,34 +95,43 @@ export function ReviewDataTable({ initialReviews }: Props) {
     try {
       await moderateReviewAction(id, newStatus);
       setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
+      router.refresh();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi cập nhật trạng thái đánh giá');
+      alert(err.message || 'Lỗi khi cập nhật trạng thái bình luận');
     } finally {
       setActionLoadingId(null);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa vĩnh viễn đánh giá này?')) return;
+    if (!confirm('Bạn có chắc chắn muốn xóa vĩnh viễn bình luận này?')) return;
     setActionLoadingId(id);
     try {
       await deleteReviewAction(id);
       setReviews((prev) => prev.filter((r) => r.id !== id));
+      router.refresh();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi xóa đánh giá');
+      alert(err.message || 'Lỗi khi xóa bình luận');
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleSendReply = async (id: string) => {
+  const handleSendReply = async (id: string, alsoApprove: boolean = false) => {
     if (!replyText.trim()) return;
     setSavingReply(true);
     try {
-      await replyReviewAction(id, replyText.trim());
-      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, reply: replyText.trim() } : r)));
+      await replyReviewAction(id, replyText.trim(), alsoApprove);
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? { ...r, reply: replyText.trim(), status: alsoApprove ? 'approved' : r.status }
+            : r
+        )
+      );
       setActiveReplyId(null);
       setReplyText('');
+      router.refresh();
     } catch (err: any) {
       alert(err.message || 'Lỗi khi gửi phản hồi');
     } finally {
@@ -125,10 +145,10 @@ export function ReviewDataTable({ initialReviews }: Props) {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <MessageSquare className="w-6 h-6 text-blue-600" />
-            <span>Đánh giá sản phẩm</span>
+            <span>Duyệt bình luận & Đánh giá sản phẩm</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Kiểm duyệt phản hồi từ khách hàng và gửi câu trả lời chính thức từ PCHub.
+            Kiểm duyệt bình luận, câu hỏi hỏi đáp từ khách hàng và gửi phản hồi chính thức từ PCHub.
           </p>
         </div>
       </div>
@@ -170,7 +190,7 @@ export function ReviewDataTable({ initialReviews }: Props) {
           </div>
           <div>
             <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Điểm trung bình</div>
-            <div className="text-xl font-bold text-slate-900 mt-0.5">{stats.avg} / 5.0</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">{stats.avg === '—' ? 'Chưa có' : `${stats.avg} / 5.0`}</div>
           </div>
         </div>
       </div>
@@ -211,6 +231,16 @@ export function ReviewDataTable({ initialReviews }: Props) {
           </div>
 
           <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'all' | 'review' | 'qa')}
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500"
+          >
+            <option value="all">Tất cả loại</option>
+            <option value="review">Đánh giá sao</option>
+            <option value="qa">Hỏi & Đáp</option>
+          </select>
+
+          <select
             value={ratingFilter}
             onChange={(e) => setRatingFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
             className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500"
@@ -233,6 +263,8 @@ export function ReviewDataTable({ initialReviews }: Props) {
         ) : (
           filtered.map((rev) => {
             const isLoading = actionLoadingId === rev.id;
+            const isQa = QA_PREFIX_REGEX.test(rev.content || '');
+            const cleanContent = (rev.content || '').replace(QA_PREFIX_REGEX, '');
             return (
               <div
                 key={rev.id}
@@ -282,24 +314,31 @@ export function ReviewDataTable({ initialReviews }: Props) {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center text-yellow-400">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-4 h-4 ${
-                            i < rev.rating ? 'fill-yellow-400 text-yellow-400' : 'text-slate-200'
-                          }`}
-                        />
-                      ))}
-                    </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {isQa ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold">
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        Hỏi & Đáp
+                      </span>
+                    ) : (
+                      <div className="flex items-center text-yellow-400">
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`w-4 h-4 ${
+                              i < rev.rating ? 'fill-yellow-400 text-yellow-400' : 'text-slate-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
                     <span className="text-xs font-semibold text-slate-800">
                       {rev.customer_name || 'Khách hàng ẩn danh'}
                     </span>
                   </div>
 
                   <p className="text-sm text-slate-800 leading-relaxed bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
-                    {rev.content}
+                    {cleanContent}
                   </p>
                 </div>
 
@@ -321,14 +360,24 @@ export function ReviewDataTable({ initialReviews }: Props) {
                       onChange={(e) => setReplyText(e.target.value)}
                       className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {rev.status !== 'approved' && (
+                        <button
+                          onClick={() => handleSendReply(rev.id, true)}
+                          disabled={savingReply || !replyText.trim()}
+                          className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          {savingReply ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          Phản hồi & Duyệt hiển thị
+                        </button>
+                      )}
                       <button
-                        onClick={() => handleSendReply(rev.id)}
+                        onClick={() => handleSendReply(rev.id, false)}
                         disabled={savingReply || !replyText.trim()}
                         className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         {savingReply ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                        Gửi phản hồi
+                        Lưu phản hồi
                       </button>
                       <button
                         onClick={() => {

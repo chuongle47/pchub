@@ -11,41 +11,9 @@ export function formatVnd(price: number): string {
   return Number(price || 0).toLocaleString('vi-VN') + '₫';
 }
 
-export function getProductOriginalPrice(price: number, slug: string = ''): number {
-  if (!price || price <= 0) return 0;
-
-  const s = (slug || '').toLowerCase();
-
-  // Known fixed original price products mapped by slug
-  const fixedMap: Record<string, number> = {
-    'cooling-new-0024': 920000,
-    'cooling-new-0067': 1230000,
-    'ram-new-0110': 1530000,
-    'cooling-new-0015': 1360000,
-    'thermalright-tl-d12-pro-rev1': 920000,
-    'thermalright-tl-d12-pro-rev2': 1230000,
-    'crucial-ct8g4dfs8266-8gb-ddr4-2666mhz-r1': 1530000,
-    'thermalright-assassin-x-120-refined-se-rev1': 1360000,
-    'intel-core-i9-14900k': 36820000,
-    'asus-rog-strix-geforce-rtx-4090': 157110000,
-    'corsair-dominator-titanium-rgb-32gb-ddr5': 13410000,
-    'samsung-990-pro-2tb-nvme': 13030000,
-  };
-
-  if (s && fixedMap[s]) {
-    return fixedMap[s];
-  }
-
-  // Deterministic calculation based on slug hash (15% - 24% discount)
-  let hash = 0;
-  for (let i = 0; i < s.length; i++) {
-    hash = (hash << 5) - hash + s.charCodeAt(i);
-    hash |= 0;
-  }
-  const absHash = Math.abs(hash);
-  const rates = [18, 20, 22, 15, 18, 20, 22, 24];
-  const rate = rates[absHash % rates.length];
-  return Math.round((price / (1 - rate / 100)) / 10000) * 10000;
+export function getProductOriginalPrice(_price: number, _slug: string = ''): number {
+  // Không tự sinh giá gốc gạch ngang mẫu — chỉ hiển thị giá gốc khi sản phẩm thật sự có khuyến mãi (sale_price < price)
+  return 0;
 }
 
 export function resolveProductOriginalPrice(product: {
@@ -59,12 +27,12 @@ export function resolveProductOriginalPrice(product: {
 
   const orig = Number(product.originalPrice || product.original_price || 0);
 
-  // If original price is explicitly provided and greater than price, use it
+  // Chỉ trả về giá gốc khi có chương trình giảm giá thực (originalPrice > price)
   if (orig && orig > p) {
     return orig;
   }
 
-  return getProductOriginalPrice(p, product.slug || '');
+  return 0;
 }
 
 export function getProductImage(product: {

@@ -101,16 +101,23 @@ export async function moderateReviewAction(id: string, status: 'approved' | 'hid
   if (error) throw new Error(error.message);
 
   revalidatePath('/admin/reviews');
-  revalidatePath('/admin');
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/products/[slug]', 'page');
   return { success: true };
 }
 
-export async function replyReviewAction(id: string, reply: string) {
+export async function replyReviewAction(id: string, reply: string, alsoApprove: boolean = false) {
   const supabase = await createClient();
-  const { error } = await supabase.from('reviews').update({ reply }).eq('id', id);
+  const payload: { reply: string; status?: 'approved' } = { reply };
+  if (alsoApprove) {
+    payload.status = 'approved';
+  }
+  const { error } = await supabase.from('reviews').update(payload).eq('id', id);
   if (error) throw new Error(error.message);
 
   revalidatePath('/admin/reviews');
+  revalidatePath('/admin', 'layout');
+  revalidatePath('/products/[slug]', 'page');
   return { success: true };
 }
 

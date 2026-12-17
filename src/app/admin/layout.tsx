@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { AdminShell } from '@/components/admin/AdminShell';
 
 export const metadata: Metadata = {
@@ -66,5 +67,24 @@ export default async function AdminLayout({
     };
   }
 
-  return <AdminShell userProfile={profile}>{children}</AdminShell>;
+  let badgeCounts = { orders: 0, quotes: 0, reviews: 0 };
+  try {
+    const adminDb = await createAdminClient();
+    const [ordersRes, quotesRes, reviewsRes] = await Promise.all([
+      adminDb.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      adminDb.from('quotes').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+      adminDb.from('reviews').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    ]);
+    badgeCounts = {
+      orders: ordersRes.count || 0,
+      quotes: quotesRes.count || 0,
+      reviews: reviewsRes.count || 0,
+    };
+  } catch {}
+
+  return (
+    <AdminShell userProfile={profile} badgeCounts={badgeCounts}>
+      {children}
+    </AdminShell>
+  );
 }

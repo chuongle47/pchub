@@ -49,24 +49,54 @@ export default function ProductQASection({
 
   const [questions, setQuestions] = useState<QAItem[]>([]);
 
-  // Load persisted user questions from localStorage on mount
+  // Load approved Q&A questions from Supabase via /api/reviews
   useEffect(() => {
+    if (!productId) return;
+    let active = true;
+    // Clear legacy seed/localStorage cache if present
     try {
-      const stored = localStorage.getItem(`pchub-qa-${productId}`);
-      if (stored) {
-        const parsed: QAItem[] = JSON.parse(stored);
-        // Lọc bỏ các câu hỏi seed cũ còn lưu trong localStorage
-        const userOnly = parsed.filter(q => !q.id.startsWith('qa-seed'));
-        setQuestions(userOnly);
-        // Cập nhật lại localStorage đã sạch seed
-        localStorage.setItem(`pchub-qa-${productId}`, JSON.stringify(userOnly));
-      }
-    } catch (e) {
-      console.error('Error loading QA from localStorage:', e);
-    }
+      localStorage.removeItem(`pchub-qa-${productId}`);
+    } catch {}
+
+    fetch(`/api/reviews?productId=${encodeURIComponent(productId)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data.success || !Array.isArray(data.qa)) return;
+        const mapped: QAItem[] = data.qa.map((item: any) => ({
+          id: item.id,
+          authorName: item.authorName || 'Khách hàng',
+          question: item.question || '',
+          createdAt: item.createdAt
+            ? new Date(item.createdAt).toLocaleDateString('vi-VN', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : 'Vừa xong',
+          category: item.category || 'general',
+          likes: 0,
+          status: 'approved',
+          answer: item.reply
+            ? {
+                staffName: 'Ban quản trị PCHub',
+                staffRole: 'Hỗ trợ kỹ thuật',
+                content: item.reply,
+                answeredAt: 'Đã phản hồi',
+              }
+            : undefined,
+        }));
+        setQuestions(mapped);
+      })
+      .catch((err) => console.warn('Q&A fetch warning:', err));
+
+    return () => {
+      active = false;
+    };
   }, [productId]);
 
-  const handleSubmitQuestion = (e: React.FormEvent) => {
+  const handleSubmitQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!authorName.trim() || !contactInfo.trim() || !questionContent.trim()) {
@@ -75,41 +105,39 @@ export default function ProductQASection({
     }
 
     setIsSubmitting(true);
-
-    setTimeout(() => {
-      const newQA: QAItem = {
-        id: `qa-${Date.now()}`,
-        authorName: authorName.trim(),
-        authorPhoneOrEmail: contactInfo.trim(),
-        question: questionContent.trim(),
-        createdAt: 'Vừa xong',
-        category: 'compatibility',
-        likes: 0,
-        status: 'pending',
-        answer: {
-          staffName: 'Kỹ thuật viên PCHub',
-          staffRole: 'Trực kỹ thuật 24/7',
-          content: `Chào bạn ${authorName.trim()}, PCHub đã tiếp nhận thắc mắc của bạn về "${productName}". Chuyên viên kỹ thuật phụ trách sẽ liên hệ qua ${contactInfo.trim()} trong vòng 5-15 phút để tư vấn chuẩn xác nhất cho bạn nhé!`,
-          answeredAt: 'Vừa xong',
-        },
-      };
-
-      const updated = [newQA, ...questions];
-      setQuestions(updated);
-
-      try {
-        const userQuestions = updated.filter(q => !q.id.startsWith('qa-seed'));
-        localStorage.setItem(`pchub-qa-${productId}`, JSON.stringify(userQuestions));
-      } catch (err) {
-        console.error('Failed to save to localStorage:', err);
+    try {
+      const qaCategory = selectedTag === 'all' ? 'compatibility' : selectedTag;
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId,
+          reviewer: authorName.trim(),
+          reviewerEmail: contactInfo.trim(),
+          review: questionContent.trim(),
+          rating: 5,
+          type: 'qa',
+          qaCategory,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setQuestionContent('');
+        setAuthorName('');
+        setContactInfo('');
+        setSuccessNotice(
+          `Cảm ơn bạn! Câu hỏi & bình luận đã được gửi tới hệ thống và đang chờ ban quản trị phê duyệt tại trang Quản trị.`
+        );
+        setTimeout(() => setSuccessNotice(null), 6000);
+      } else {
+        alert(data.error || 'Không thể gửi câu hỏi. Vui lòng thử lại!');
       }
-
-      setQuestionContent('');
-      setSuccessNotice(`Cảm ơn bạn ${authorName}! Câu hỏi & bình luận của bạn đã được gửi thành công và đang chờ ban quản trị kiểm duyệt trước khi hiển thị công khai.`);
+    } catch (err) {
+      console.error('Error submitting Q&A:', err);
+      alert('Không thể kết nối đến hệ thống.');
+    } finally {
       setIsSubmitting(false);
-
-      setTimeout(() => setSuccessNotice(null), 6000);
-    }, 600);
+    }
   };
 
   const handleToggleLike = (id: string) => {

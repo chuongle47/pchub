@@ -120,7 +120,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
   const totalReviewsCount = wooReviews.length;
   const avgRating = wooReviews.length > 0
     ? (Object.entries(ratingCounts).reduce((acc, [star, count]) => acc + Number(star) * count, 0) / totalReviewsCount).toFixed(1)
-    : '5.0';
+    : '0.0';
 
   const handlePostReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,9 +202,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
 
   const rawOrigPrice = resolveProductOriginalPrice(product);
   const currentPrice = Number(product.price);
-  const currentOriginalPrice = rawOrigPrice > currentPrice
-    ? rawOrigPrice
-    : Math.round((currentPrice * 1.15) / 10000) * 10000;
+  const currentOriginalPrice = rawOrigPrice > currentPrice ? rawOrigPrice : currentPrice;
   const currentStock = product.stock ?? 15;
   const isOutOfStock = currentStock <= 0;
   const currentSku = product.sku || product.id;
@@ -903,7 +901,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                   )}
                 </div>
 
-                {/* Ratings & Sold Stats */}
+                {/* Ratings & Stock Stats */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', flexWrap: 'wrap' }}>
                   <div 
                     onClick={handleScrollToReviews}
@@ -913,7 +911,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                     <div style={{ display: 'flex', alignItems: 'center', gap: '2px', color: '#eab308' }}>
                       {[1, 2, 3, 4, 5].map((starIndex) => {
                         const numRating = parseFloat(avgRating);
-                        const isFilled = starIndex <= Math.round(numRating);
+                        const isFilled = totalReviewsCount > 0 && starIndex <= Math.round(numRating);
                         return (
                           <Star
                             key={starIndex}
@@ -924,15 +922,19 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                         );
                       })}
                     </div>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{avgRating}</span>
-                    {totalReviewsCount > 0 && (
+                    {totalReviewsCount > 0 ? (
+                      <>
+                        <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{avgRating}</span>
+                        <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 500 }}>
+                          ({totalReviewsCount} đánh giá)
+                        </span>
+                      </>
+                    ) : (
                       <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 500 }}>
-                        ({totalReviewsCount} đánh giá)
+                        Chưa có đánh giá
                       </span>
                     )}
                   </div>
-                  <span className="toolbar-divider" style={{ fontSize: '13px', color: '#94a3b8' }}>|</span>
-                  <span style={{ fontSize: '13px', color: '#64748b' }}>Đã bán: 128+</span>
                   <span className="toolbar-divider" style={{ fontSize: '13px', color: '#94a3b8' }}>|</span>
                   <span style={{
                     fontSize: '12px',
@@ -1507,9 +1509,27 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                             ))}
                           </div>
 
-                          <p style={{ fontSize: '14px', color: '#334155', margin: '4px 0 0 0', lineHeight: '1.5' }}>
+                           <p style={{ fontSize: '14px', color: '#334155', margin: '4px 0 0 0', lineHeight: '1.5' }}>
                             {cleanReviewText}
                           </p>
+
+                          {rev.reply && (
+                            <div style={{
+                              marginTop: '10px',
+                              marginLeft: '16px',
+                              padding: '12px 14px',
+                              background: '#eff6ff',
+                              borderLeft: '3px solid #2563eb',
+                              borderRadius: '0 10px 10px 0',
+                            }}>
+                              <div style={{ fontSize: '12px', fontWeight: 800, color: '#1d4ed8', marginBottom: '4px' }}>
+                                Phản hồi từ PCHub:
+                              </div>
+                              <p style={{ fontSize: '13px', color: '#1e293b', margin: 0, lineHeight: '1.5' }}>
+                                {rev.reply}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
