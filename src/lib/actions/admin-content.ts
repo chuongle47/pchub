@@ -102,7 +102,7 @@ export async function moderateReviewAction(id: string, status: 'approved' | 'hid
 
   revalidatePath('/admin/reviews');
   revalidatePath('/admin', 'layout');
-  revalidatePath('/products/[slug]', 'page');
+  revalidatePath('/product/[id]', 'page');
   return { success: true };
 }
 
@@ -117,7 +117,7 @@ export async function replyReviewAction(id: string, reply: string, alsoApprove: 
 
   revalidatePath('/admin/reviews');
   revalidatePath('/admin', 'layout');
-  revalidatePath('/products/[slug]', 'page');
+  revalidatePath('/product/[id]', 'page');
   return { success: true };
 }
 

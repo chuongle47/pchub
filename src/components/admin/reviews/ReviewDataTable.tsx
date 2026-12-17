@@ -281,7 +281,7 @@ export function ReviewDataTable({ initialReviews }: Props) {
                     )}
                     <div>
                       <Link
-                        href={`/products/${rev.product?.slug || rev.product_id}`}
+                        href={`/product/${rev.product?.slug || rev.product_id}`}
                         target="_blank"
                         className="text-sm font-bold text-slate-900 hover:text-blue-600 transition-colors flex items-center gap-1.5"
                       >

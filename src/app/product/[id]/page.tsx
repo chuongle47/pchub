@@ -133,13 +133,6 @@ export default async function ProductPage({ params }: Props) {
         name: 'PCHub Technology',
       },
     },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '128',
-      bestRating: '5',
-      worstRating: '1',
-    },
   };
 
   return (
