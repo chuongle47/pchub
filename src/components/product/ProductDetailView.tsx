@@ -210,53 +210,16 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
   const currentSku = product.sku || product.id;
   const originalPrice = rawOrigPrice;
 
-  // Build multi-angle views for gallery thumbnails matching user design
+  const hasRealVideo = Boolean(product.video_url && product.video_url.trim());
+
+  // Only display real product images (no fake sample fallback angles)
   const productImages = React.useMemo(() => {
-    if (product.images && product.images.length > 1) {
-      return product.images;
-    }
-    const catLower = (product.category_name || product.category_slug || '').toLowerCase();
-    const nameLower = product.name.toLowerCase();
-
-    let angle2 = imageUrl;
-    let angle3 = imageUrl;
-    let angle4 = imageUrl;
-    let angle5 = imageUrl;
-
-    if (catLower.includes('màn') || nameLower.includes('màn hình') || nameLower.includes('monitor') || nameLower.includes('acer')) {
-      angle2 = '/images/cat-monitor.jpg';
-      angle3 = '/images/build-neon.jpg';
-      angle4 = '/images/cat-gear.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    } else if (catLower.includes('vga') || catLower.includes('card') || nameLower.includes('rtx') || nameLower.includes('radeon')) {
-      angle2 = '/images/gpu-white.jpg';
-      angle3 = '/images/gpu-strix.jpg';
-      angle4 = '/images/build-neon.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    } else if (catLower.includes('cpu') || nameLower.includes('core') || nameLower.includes('ryzen')) {
-      angle2 = '/images/i9-detail.jpg';
-      angle3 = '/images/cpu-box.jpg';
-      angle4 = '/images/build-neon.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    } else if (catLower.includes('main') || nameLower.includes('z790') || nameLower.includes('b760') || nameLower.includes('b650')) {
-      angle2 = '/images/cat-mainboard.jpg';
-      angle3 = '/images/cat-psu.jpg';
-      angle4 = '/images/build-neon.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    } else if (catLower.includes('ram')) {
-      angle2 = '/images/ram-rgb.jpg';
-      angle3 = '/images/cat-gear.jpg';
-      angle4 = '/images/build-neon.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    } else {
-      angle2 = '/images/cat-gear.jpg';
-      angle3 = '/images/cat-headset.jpg';
-      angle4 = '/images/build-neon.jpg';
-      angle5 = '/images/hero-pc.jpg';
-    }
-
-    return [imageUrl, angle2, angle3, angle4, angle5];
-  }, [product, imageUrl]);
+    const rawList = Array.isArray(product.images)
+      ? product.images.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+      : [];
+    const unique = Array.from(new Set(rawList));
+    return unique.length > 0 ? unique : [imageUrl];
+  }, [product.images, imageUrl]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
@@ -488,10 +451,10 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                 overflow: 'hidden',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
               }}>
-                {activeMediaType === 'video' ? (
+                {activeMediaType === 'video' && hasRealVideo ? (
                   <div style={{ width: '100%', height: '100%', position: 'relative', display: 'flex', flexDirection: 'column' }}>
                     <iframe
-                      src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1"
+                      src={product.video_url}
                       title={`Video giới thiệu ${product.name}`}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
@@ -575,110 +538,112 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
                 )}
               </div>
 
-              {/* Thumbnails Row: Video + Product Angles (Exact match to screenshot) */}
-              <div className="no-scrollbar touch-scroll-row" style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                overflowX: 'auto',
-                paddingBottom: '8px',
-                marginBottom: '20px',
-                maxWidth: '100%',
-              }}>
-                {/* 1. Video Thumbnail */}
-                <button
-                  type="button"
-                  onClick={() => setActiveMediaType('video')}
-                  style={{
-                    width: '68px',
-                    height: '68px',
-                    borderRadius: '8px',
-                    border: activeMediaType === 'video' ? '2px solid #ef4444' : '1.5px solid #e2e8f0',
-                    background: '#0f172a',
-                    padding: '2px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    flexShrink: 0,
-                    transition: 'all 0.15s ease',
-                    boxShadow: activeMediaType === 'video' ? '0 0 0 1px #ef4444' : 'none',
-                  }}
-                  title="Xem video review sản phẩm"
-                >
-                  <img
-                    src={imageUrl}
-                    alt="Video thumbnail"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.55 }}
-                  />
-                  <div style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: 'rgba(0,0,0,0.4)',
-                    color: '#ffffff',
-                  }}>
-                    <div style={{
-                      width: '22px',
-                      height: '22px',
-                      borderRadius: '50%',
-                      background: '#ef4444',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginBottom: '2px',
-                    }}>
-                      <Play size={10} fill="#ffffff" color="#ffffff" style={{ marginLeft: '1.5px' }} />
-                    </div>
-                    <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                      Video
-                    </span>
-                  </div>
-                </button>
-
-                {/* 2. Image Thumbnails */}
-                {productImages.map((imgSrc: string, idx: number) => {
-                  const isActive = activeMediaType === 'image' && selectedImageIndex === idx;
-                  return (
+              {/* Thumbnails Row: Only shown when product actually has multiple real images or a real video */}
+              {(hasRealVideo || productImages.length > 1) && (
+                <div className="no-scrollbar touch-scroll-row" style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  overflowX: 'auto',
+                  paddingBottom: '8px',
+                  marginBottom: '20px',
+                  maxWidth: '100%',
+                }}>
+                  {hasRealVideo && (
                     <button
-                      key={idx}
                       type="button"
-                      onClick={() => {
-                        setActiveMediaType('image');
-                        setSelectedImageIndex(idx);
-                      }}
+                      onClick={() => setActiveMediaType('video')}
                       style={{
                         width: '68px',
                         height: '68px',
                         borderRadius: '8px',
-                        border: isActive ? '2px solid #ef4444' : '1.5px solid #e2e8f0',
-                        background: '#ffffff',
-                        padding: '4px',
+                        border: activeMediaType === 'video' ? '2px solid #ef4444' : '1.5px solid #e2e8f0',
+                        background: '#0f172a',
+                        padding: '2px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
+                        position: 'relative',
+                        overflow: 'hidden',
                         flexShrink: 0,
                         transition: 'all 0.15s ease',
-                        boxShadow: isActive ? '0 0 0 1px #ef4444' : 'none',
+                        boxShadow: activeMediaType === 'video' ? '0 0 0 1px #ef4444' : 'none',
                       }}
-                      title={`Xem hình ảnh góc ${idx + 1}`}
+                      title="Xem video review sản phẩm"
                     >
                       <img
-                        src={imgSrc}
-                        alt={`${product.name} góc ${idx + 1}`}
-                        style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-                        onError={e => { e.currentTarget.src = '/images/cpu-box.jpg'; }}
+                        src={imageUrl}
+                        alt="Video thumbnail"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.55 }}
                       />
+                      <div style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'rgba(0,0,0,0.4)',
+                        color: '#ffffff',
+                      }}>
+                        <div style={{
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '50%',
+                          background: '#ef4444',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginBottom: '2px',
+                        }}>
+                          <Play size={10} fill="#ffffff" color="#ffffff" style={{ marginLeft: '1.5px' }} />
+                        </div>
+                        <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                          Video
+                        </span>
+                      </div>
                     </button>
-                  );
-                })}
-              </div>
+                  )}
+
+                  {productImages.map((imgSrc: string, idx: number) => {
+                    const isActive = activeMediaType === 'image' && selectedImageIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setActiveMediaType('image');
+                          setSelectedImageIndex(idx);
+                        }}
+                        style={{
+                          width: '68px',
+                          height: '68px',
+                          borderRadius: '8px',
+                          border: isActive ? '2px solid #ef4444' : '1.5px solid #e2e8f0',
+                          background: '#ffffff',
+                          padding: '4px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          transition: 'all 0.15s ease',
+                          boxShadow: isActive ? '0 0 0 1px #ef4444' : 'none',
+                        }}
+                        title={`Xem hình ảnh góc ${idx + 1}`}
+                      >
+                        <img
+                          src={imgSrc}
+                          alt={`${product.name} góc ${idx + 1}`}
+                          style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                          onError={e => { e.currentTarget.src = '/images/cpu-box.jpg'; }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
             {/* Quality Commitment Badges */}
             <div className="product-commit-grid">
