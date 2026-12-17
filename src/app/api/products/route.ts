@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const rawCategory = searchParams.get('category_id') || searchParams.get('category') || undefined;
     const category_id = (rawCategory === 'tat-ca' || rawCategory === 'all') ? undefined : rawCategory;
-    const brand_id = searchParams.get('brand_id') || undefined;
+    const brand_id = searchParams.get('brand_id') || searchParams.get('brand') || undefined;
     const search = searchParams.get('search') || undefined;
     const slug = searchParams.get('slug') || undefined;
     const idsParam = searchParams.get('ids') || undefined;

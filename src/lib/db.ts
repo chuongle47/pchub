@@ -156,16 +156,45 @@ export async function getProducts(filter: ProductsFilter) {
       }
     }
 
-    // Filter by Brand
+    // Filter by Brand (supports UUID, slug, or name; single or comma-separated multiple)
     if (brand_id) {
-      const brandList = brand_id.split(',').filter(Boolean);
-      if (brandList.length === 1) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(brandList[0]);
-        if (isUuid) {
-          query = query.eq('brand_id', brandList[0]);
+      const brandList = brand_id
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (brandList.length > 0) {
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const resolvedBrandIds = new Set<string>();
+        const nonUuidTerms: string[] = [];
+
+        for (const item of brandList) {
+          if (uuidRegex.test(item)) {
+            resolvedBrandIds.add(item);
+          } else {
+            nonUuidTerms.push(item.toLowerCase());
+          }
+        }
+
+        if (nonUuidTerms.length > 0) {
+          const { data: allBrands } = await supabase.from('brands').select('id, name, slug');
+          for (const b of allBrands || []) {
+            const bSlug = (b.slug || '').toLowerCase();
+            const bName = (b.name || '').toLowerCase();
+            if (nonUuidTerms.includes(bSlug) || nonUuidTerms.includes(bName)) {
+              resolvedBrandIds.add(b.id);
+            }
+          }
+        }
+
+        const finalBrandIds = Array.from(resolvedBrandIds);
+        if (finalBrandIds.length === 0) {
+          return { products: [], pagination: { total: 0, page: pageNum, limit: limitNum, totalPages: 1 } };
+        }
+        if (finalBrandIds.length === 1) {
+          query = query.eq('brand_id', finalBrandIds[0]);
         } else {
-          const { data: b } = await supabase.from('brands').select('id').eq('slug', brandList[0]).single();
-          if (b) query = query.eq('brand_id', b.id);
+          query = query.in('brand_id', finalBrandIds);
         }
       }
     }
