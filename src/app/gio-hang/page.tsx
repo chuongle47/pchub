@@ -304,7 +304,7 @@ export default function CartPage() {
                         <div style={{ fontSize: '13px', fontWeight: 900, color: '#ef4444' }}>
                           {prodPrice.toLocaleString('vi-VN')}₫
                         </div>
-                        {prodOriginalPrice && (
+                        {Number(prodOriginalPrice) > prodPrice && (
                           <del style={{ fontSize: '11px', color: '#94a3b8' }}>
                             {prodOriginalPrice.toLocaleString('vi-VN')}₫
                           </del>

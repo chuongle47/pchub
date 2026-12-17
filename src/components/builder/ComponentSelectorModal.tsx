@@ -854,7 +854,7 @@ export default function ComponentSelectorModal({
                         }}>
                           {price.toLocaleString('vi-VN')} ₫
                         </span>
-                        {p.original_price && Number(p.original_price) > price && (
+                        {Number(p.original_price) > price && (
                           <span style={{ fontSize: '11.5px', color: '#94a3b8', textDecoration: 'line-through' }}>
                             {Number(p.original_price).toLocaleString('vi-VN')} ₫
                           </span>

@@ -433,7 +433,7 @@ export default function ProductCard({
             >
               {price.toLocaleString('vi-VN')} ₫
             </div>
-            {effectiveOldPrice && effectiveOldPrice > price && (
+            {effectiveOldPrice > price && (
               <div
                 style={{
                   fontSize: '12px',
