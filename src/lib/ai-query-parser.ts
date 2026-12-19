@@ -26,6 +26,10 @@ export interface ParsedUserIntent {
   comparedBrands?: string[];
   isComparison?: boolean;
   isSingleComponentQuery?: boolean;
+  isPolicyQuestion?: boolean;
+  isBrandAdviceQuestion?: boolean;
+  reusedSlots?: Array<'cpu' | 'gpu' | 'ram' | 'storage' | 'psu' | 'case' | 'cooling' | 'mainboard'>;
+  existingPsuWatt?: number | null;
   minPrice?: number | null;
   maxPrice?: number | null;
   targetPrice?: number | null;
@@ -102,7 +106,43 @@ function parseAmount(numStr: string, unit: string): number | null {
 export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   const lower = query.toLowerCase().trim();
 
-  // 0. Detect comparison intent ("so sánh", "vs", "hay là", "khác gì", "nên chọn A hay B")
+  // 0. Detect store policy questions (warranty, assembly, installment, shipping, returns)
+  const isPolicyQuestion =
+    /\b(bảo\s*hành|trả\s*góp|lắp\s*ráp|lắp\s*đặt|vận\s*chuyển|giao\s*hàng|đổi\s*trả|ship|miễn\s*phí\s*lắp)\b/i.test(
+      lower
+    ) && !/\b(build|cấu\s*hình|lên\s*dàn|tư\s*vấn\s*pc)\b/i.test(lower);
+
+  // 0b. Detect "which brand should I buy" advice questions
+  const isBrandAdviceQuestion =
+    /\b(hãng\s*nào|thương\s*hiệu\s*nào|nên\s*mua\s*hãng|hãng\s*gì)\b/i.test(lower);
+
+  // 0c. Detect reused components & existing PSU wattage (e.g. "đã có sẵn SSD 1TB và vỏ case ATX", "nguồn 550w")
+  const reusedSlots: Array<'cpu' | 'gpu' | 'ram' | 'storage' | 'psu' | 'case' | 'cooling' | 'mainboard'> = [];
+  const reusedMatch = lower.match(/(?:đã\s*có\s*sẵn|có\s*sẵn|đang\s*có|tái\s*sử\s*dụng|giữ\s*lại)([^.?!;\n]+)/i);
+  if (reusedMatch) {
+    const seg = reusedMatch[1];
+    if (/\b(ssd|hdd|ổ\s*cứng|nvme)\b/i.test(seg)) reusedSlots.push('storage');
+    if (/\b(case|vỏ)\b/i.test(seg)) reusedSlots.push('case');
+    if (/\b(nguồn|psu)\b/i.test(seg)) reusedSlots.push('psu');
+    if (/\b(ram|ddr4|ddr5)\b/i.test(seg)) reusedSlots.push('ram');
+    if (/\b(tản|cooling|aio)\b/i.test(seg)) reusedSlots.push('cooling');
+    if (/\b(vga|card|gpu|rtx|gtx|rx)\b/i.test(seg)) reusedSlots.push('gpu');
+    if (/\b(main|mainboard|bo\s*mạch)\b/i.test(seg)) reusedSlots.push('mainboard');
+    if (/\b(cpu|chip|i3|i5|i7|i9|ryzen)\b/i.test(seg)) reusedSlots.push('cpu');
+  }
+  const hasReusedPcBuildIntent =
+    reusedSlots.length > 0 &&
+    /\b(còn\s*lại|thiếu|tư\s*vấn|build|cấu\s*hình|lắp|chơi\s*game|gaming|đồ\s*họa|văn\s*phòng|làm\s*việc)\b/i.test(
+      lower
+    ) &&
+    !/\b(nâng\s*cấp\s*(?:card|vga|gpu|ram|ssd|cpu|tản|nguồn)|mua\s*(?:thêm|lẻ)\s*(?:card|vga|gpu|ram|ssd))\b/i.test(
+      lower
+    );
+
+  const psuWattMatch = lower.match(/(?:nguồn|psu)\s*(\d{3,4})\s*w/i);
+  const existingPsuWatt = psuWattMatch ? parseInt(psuWattMatch[1], 10) : null;
+
+  // 0d. Detect comparison intent ("so sánh", "vs", "hay là", "khác gì", "nên chọn A hay B")
   const isComparison =
     /\b(so\s*sánh|vs|versus|khác\s*gì|khác\s*nhau|hơn\s*không|đối\s*đầu)\b/i.test(lower) ||
     /\b(giữa|chọn|mua|lấy|dùng)\b[^?.\n]{1,45}\b(hay|và|với|hoặc)\b/i.test(lower);
@@ -132,19 +172,24 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     );
 
   const hasExplicitBuildPhrase =
-    /\b(build|lắp\s*pc|lắp\s*máy|dàn\s*pc|dàn\s*máy|bộ\s*pc|bộ\s*máy|cấu\s*hình\s*pc|lên\s*cấu\s*hình|tư\s*vấn\s*cấu\s*hình|cấu\s*hình)\b/i.test(
-      lower
-    ) ||
-    (/\b(?:pc|máy\s*tính)\b/i.test(lower) &&
-      !isComparison &&
-      !isAskingSingleComponentForPc &&
-      (/\b(triệu|tr|củ|gaming|văn\s*phòng|đồ\s*họa|chơi\s*game|render|dựng\s*phim|lập\s*trình)\b/i.test(lower) ||
-        /\b(có|dùng|chạy|xài|gắn|kèm|sử\s*dụng)\s+(?:chip|cpu|vga|card|ram|ssd|rtx|gtx|rx|intel|amd|ryzen|core)\b/i.test(
-          lower
-        )));
+    !isPolicyQuestion &&
+    !isBrandAdviceQuestion &&
+    (hasReusedPcBuildIntent ||
+      /\b(build|lắp\s*pc|lắp\s*máy|dàn\s*pc|dàn\s*máy|bộ\s*pc|bộ\s*máy|cấu\s*hình\s*pc|lên\s*cấu\s*hình|tư\s*vấn\s*cấu\s*hình|cấu\s*hình)\b/i.test(
+        lower
+      ) ||
+      (/\b(?:pc|máy\s*tính)\b/i.test(lower) &&
+        !isComparison &&
+        !isAskingSingleComponentForPc &&
+        (/\b(triệu|tr|củ|gaming|văn\s*phòng|đồ\s*họa|chơi\s*game|render|dựng\s*phim|lập\s*trình)\b/i.test(lower) ||
+          /\b(có|dùng|chạy|xài|gắn|kèm|sử\s*dụng)\s+(?:chip|cpu|vga|card|ram|ssd|rtx|gtx|rx|intel|amd|ryzen|core)\b/i.test(
+            lower
+          ))));
 
   const isPcBuild = Boolean(hasExplicitBuildPhrase && !isComparison);
-  const isSingleComponentQuery = Boolean(!isPcBuild && (matchedSingleCat || isComparison));
+  const isSingleComponentQuery = Boolean(
+    !isPcBuild && !isPolicyQuestion && (matchedSingleCat || isComparison || isBrandAdviceQuestion)
+  );
 
   let detectedCategory: ParsedUserIntent['category'] = undefined;
   let detectedCategoryName: string | undefined = undefined;
@@ -369,6 +414,10 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     comparedBrands,
     isComparison,
     isSingleComponentQuery,
+    isPolicyQuestion,
+    isBrandAdviceQuestion,
+    reusedSlots,
+    existingPsuWatt,
     minPrice,
     maxPrice,
     targetPrice,
