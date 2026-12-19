@@ -812,12 +812,12 @@ function getSmartLocalAdvisorReply(
         (userState.workload === 'gaming' || intent.workload === 'gaming'
           ? 'chơi game'
           : userState.workload === 'render_3d' || intent.workload === 'render_3d'
-          ? 'đồ họa 3D / render'
-          : userState.workload === 'video_editing' || intent.workload === 'video_editing'
-          ? 'dựng video'
-          : userState.workload === 'office' || intent.workload === 'office'
-          ? 'văn phòng / học tập'
-          : userState.workload || 'chơi game & làm việc đa nhiệm');
+            ? 'đồ họa 3D / render'
+            : userState.workload === 'video_editing' || intent.workload === 'video_editing'
+              ? 'dựng video'
+              : userState.workload === 'office' || intent.workload === 'office'
+                ? 'văn phòng / học tập'
+                : userState.workload || 'chơi game & làm việc đa nhiệm');
 
       if (targetCat === 'cpu' && hasAmd && hasIntel) {
         const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
@@ -829,8 +829,8 @@ function getSmartLocalAdvisorReply(
             ? intelBest.price < amdBest.price
               ? `${intelBest.name} rẻ hơn ${formatVnd(priceDiff)}`
               : amdBest.price < intelBest.price
-              ? `${amdBest.name} rẻ hơn ${formatVnd(priceDiff)}`
-              : 'hai mẫu ngang giá nhau'
+                ? `${amdBest.name} rẻ hơn ${formatVnd(priceDiff)}`
+                : 'hai mẫu ngang giá nhau'
             : '';
         const amdIsApuG = amdBest ? /\b\d{4}g\b/i.test(amdBest.name) : false;
         const intelTdp = intelBest ? extractTdp(intelBest, 'cpu') : 0;
@@ -857,8 +857,8 @@ function getSmartLocalAdvisorReply(
         recommendationBlock = recommendIntel
           ? `**Khuyến nghị chốt chọn cho bạn:** Với nhu cầu **${userPurposeText}**${hasDiscreteGpuInContext ? ' (và cấu hình đã có card đồ họa rời)' : ''}, bạn **nên chọn ${intelBest?.name}** — ${priceDiff > 0 ? `chỉ chênh ${formatVnd(priceDiff)} nhưng ` : ''}cho hiệu năng thực tế khi chơi game và đa nhiệm vượt trội hơn hẳn.`
           : `**Khuyến nghị chốt chọn cho bạn:**\n` +
-            `- **Chọn ${amdBest?.name}** nếu bạn ưu tiên **chơi game mượt, máy mát tiết kiệm điện**${amdSock === 'AM5' ? ' và dễ nâng cấp lâu dài trên AM5' : ''}.\n` +
-            `- **Chọn ${intelBest?.name}** nếu bạn làm **đa nhiệm nặng, dựng Premiere hoặc các tác vụ tận dụng nhiều nhân/luồng**.`;
+          `- **Chọn ${amdBest?.name}** nếu bạn ưu tiên **chơi game mượt, máy mát tiết kiệm điện**${amdSock === 'AM5' ? ' và dễ nâng cấp lâu dài trên AM5' : ''}.\n` +
+          `- **Chọn ${intelBest?.name}** nếu bạn làm **đa nhiệm nặng, dựng Premiere hoặc các tác vụ tận dụng nhiều nhân/luồng**.`;
       } else if (targetCat === 'gpu' && hasNvidia && hasAmd) {
         const nvBest = comparedItems.find((p) => matchesBrand(p, 'NVIDIA'));
         const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
@@ -885,9 +885,8 @@ function getSmartLocalAdvisorReply(
       const introContext =
         historyMatchedItems.length >= 2 && brandsToCompare.length < 2
           ? `Dưới đây là so sánh trực tiếp **${comparedItems.map((p) => p.name).join(' vs ')}** từ các cấu hình bạn vừa xem tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:`
-          : `Dưới đây là so sánh trực tiếp **${catLabel}**${
-              brandsToCompare.length >= 2 ? ` giữa **${brandsToCompare.join(' và ')}**` : ''
-            }${priceContext} dựa trên sản phẩm đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:`;
+          : `Dưới đây là so sánh trực tiếp **${catLabel}**${brandsToCompare.length >= 2 ? ` giữa **${brandsToCompare.join(' và ')}**` : ''
+          }${priceContext} dựa trên sản phẩm đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:`;
 
       return {
         text:
@@ -1690,7 +1689,7 @@ function getSmartLocalAdvisorReply(
       const tdp = extractTdp(p, 'gpu');
       const recPsu = Number((p.specs as any)?.recommended_psu_w || 0);
       if (recPsu > 0) return psuWatt >= recPsu;
-      return tdp + 180 <= psuWatt;
+      return Math.round((tdp + 160) * 1.35) <= psuWatt;
     };
 
     const minP = Math.min(...matchedProducts.map((p) => p.price));
