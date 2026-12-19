@@ -115,7 +115,8 @@ function selectRepresentativeCatalog(
   filteredProducts: CatalogProduct[],
   intent: ReturnType<typeof parseUserHardwareIntent>,
   message: string,
-  maxItems = 135
+  maxItems = 135,
+  history: any[] = []
 ): CatalogProduct[] {
   const lowerMsg = message.toLowerCase();
   const isBuild =
@@ -159,6 +160,17 @@ function selectRepresentativeCatalog(
         });
         for (const item of sortByRefPrice(brandItems).slice(0, perBrandCap)) {
           picked.set(item.id, item);
+        }
+      }
+    } else if (Array.isArray(history) && history.length > 0) {
+      // Prioritize products explicitly mentioned in recent conversation turns (e.g. "so sánh 2 chip")
+      for (let i = history.length - 1; i >= Math.max(0, history.length - 6); i--) {
+        const turnTxt = String(history[i]?.content || history[i]?.text || '').toLowerCase();
+        if (!turnTxt) continue;
+        for (const item of activePool) {
+          if (item.name && turnTxt.includes(item.name.toLowerCase()) && !picked.has(item.id)) {
+            picked.set(item.id, item);
+          }
         }
       }
     }
@@ -459,7 +471,13 @@ export async function POST(request: NextRequest) {
 
     // 5. Filter <CATALOG> to be compatible with <CURRENT_BUILD> & budget-matched across all 8 PC slots
     const compatibleCatalog = filterCatalogForCurrentBuild(allProducts, currentBuildProducts);
-    const promptCatalogProducts = selectRepresentativeCatalog(compatibleCatalog, intent, message.trim(), 135);
+    const promptCatalogProducts = selectRepresentativeCatalog(
+      compatibleCatalog,
+      intent,
+      message.trim(),
+      135,
+      Array.isArray(history) ? history : []
+    );
     const catalogContext = formatCatalogForPrompt(promptCatalogProducts);
 
     // 6. Ask Gemini PCHub AI Advisor (with search_products, check_build, get_product tools & multi-turn memory)

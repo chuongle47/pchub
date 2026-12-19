@@ -54,6 +54,7 @@ import {
   checkBuild,
   extractDdrType,
   extractSocket,
+  extractTdp,
   extractWattage,
   formatReport,
   formatSpecsSummary,
@@ -713,6 +714,26 @@ function getSmartLocalAdvisorReply(
     let comparedItems: CatalogProduct[] = [];
     const brandsToCompare = intent.comparedBrands && intent.comparedBrands.length >= 2 ? intent.comparedBrands : [];
 
+    // Helper: recover products mentioned in recent conversation turns (e.g. "so sánh 2 chip xem cái nào tốt hơn")
+    const historyMatchedItems: CatalogProduct[] = [];
+    if (Array.isArray(_history) && _history.length > 0) {
+      for (let i = _history.length - 1; i >= Math.max(0, _history.length - 6); i--) {
+        const turnTxt = String((_history[i] as any)?.content || (_history[i] as any)?.text || '').toLowerCase();
+        if (!turnTxt) continue;
+        // Sort longest name first so "Ryzen 5 5600X" matches before "Ryzen 5 5600"
+        const sortedByLen = [...basePool].sort((a, b) => b.name.length - a.name.length);
+        for (const p of sortedByLen) {
+          if (
+            p.name &&
+            turnTxt.includes(p.name.toLowerCase()) &&
+            !historyMatchedItems.some((x) => normalizeBaseModelKey(x.name) === normalizeBaseModelKey(p.name))
+          ) {
+            historyMatchedItems.push(p);
+          }
+        }
+      }
+    }
+
     if (brandsToCompare.length >= 2) {
       const perBrand = brandsToCompare.length === 2 ? 2 : 1;
       for (const bName of brandsToCompare) {
@@ -724,12 +745,26 @@ function getSmartLocalAdvisorReply(
         }
       }
     } else {
-      // Compare specific models/keywords or top alternatives in the requested price tier
+      // Compare specific models/keywords mentioned in query, or fall back to recent history models if user refers to them ("2 chip", "2 con này", "cái nào tốt hơn")
       const queryTokens = lowerMsg
         .split(/[\s,.\-_/]+/)
-        .filter((t) => t.length >= 3 && !['sánh', 'giữa', 'chip', 'tầm', 'triệu', 'khoảng', 'chọn', 'hay', 'với'].includes(t));
-      const tokenMatches = basePool.filter((p) => queryTokens.some((tk) => p.name.toLowerCase().includes(tk)));
-      comparedItems = pickForPool(tokenMatches.length >= 2 ? tokenMatches : basePool, 4);
+        .filter(
+          (t) =>
+            t.length >= 3 &&
+            !['sánh', 'giữa', 'chip', 'tầm', 'triệu', 'khoảng', 'chọn', 'hay', 'với', 'xem', 'cái', 'nào', 'tốt', 'hơn'].includes(t)
+        );
+      const tokenMatches =
+        queryTokens.length > 0
+          ? basePool.filter((p) => queryTokens.some((tk) => p.name.toLowerCase().includes(tk)))
+          : [];
+
+      if (tokenMatches.length >= 2) {
+        comparedItems = pickForPool(tokenMatches, 4);
+      } else if (historyMatchedItems.length >= 2) {
+        comparedItems = historyMatchedItems.slice(0, 3);
+      } else {
+        comparedItems = pickForPool(basePool, 4);
+      }
     }
 
     if (comparedItems.length >= 2) {
@@ -744,25 +779,71 @@ function getSmartLocalAdvisorReply(
 
       let prosConsBlock = '';
       let recommendationBlock = '';
-      const hasAmd = brandsToCompare.some((b) => b.toLowerCase() === 'amd');
-      const hasIntel = brandsToCompare.some((b) => b.toLowerCase() === 'intel');
-      const hasNvidia = brandsToCompare.some((b) => b.toLowerCase() === 'nvidia');
+      const effectiveBrands =
+        brandsToCompare.length >= 2
+          ? brandsToCompare
+          : Array.from(new Set(comparedItems.map((p) => p.brand_name || '').filter(Boolean)));
+      const hasAmd = effectiveBrands.some((b) => b.toLowerCase() === 'amd');
+      const hasIntel = effectiveBrands.some((b) => b.toLowerCase() === 'intel');
+      const hasNvidia = effectiveBrands.some((b) => b.toLowerCase() === 'nvidia');
+
+      const historyAllText = (Array.isArray(_history) ? _history : [])
+        .map((t: any) => String(t?.content || t?.text || ''))
+        .join(' ')
+        .toLowerCase();
+      const hasDiscreteGpuInContext = /\b(rtx|gtx|radeon|rx\s*\d{3,4}|vga|card màn)\b/i.test(historyAllText + ' ' + lowerMsg);
+      const userPurposeText =
+        intent.workloadName ||
+        (userState.workload === 'gaming' || intent.workload === 'gaming'
+          ? 'chơi game'
+          : userState.workload === 'render_3d' || intent.workload === 'render_3d'
+          ? 'đồ họa 3D / render'
+          : userState.workload === 'video_editing' || intent.workload === 'video_editing'
+          ? 'dựng video'
+          : userState.workload === 'office' || intent.workload === 'office'
+          ? 'văn phòng / học tập'
+          : userState.workload || 'chơi game & làm việc đa nhiệm');
 
       if (targetCat === 'cpu' && hasAmd && hasIntel) {
         const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
         const intelBest = comparedItems.find((p) => matchesBrand(p, 'Intel'));
+        const priceDiff =
+          amdBest && intelBest ? Math.abs(intelBest.price - amdBest.price) : 0;
+        const cheaperSide =
+          amdBest && intelBest
+            ? intelBest.price < amdBest.price
+              ? `${intelBest.name} rẻ hơn ${formatVnd(priceDiff)}`
+              : amdBest.price < intelBest.price
+              ? `${amdBest.name} rẻ hơn ${formatVnd(priceDiff)}`
+              : 'hai mẫu ngang giá nhau'
+            : '';
+        const amdIsApuG = amdBest ? /\b\d{4}g\b/i.test(amdBest.name) : false;
+        const intelTdp = intelBest ? extractTdp(intelBest, 'cpu') : 0;
+        const amdTdp = amdBest ? extractTdp(amdBest, 'cpu') : 0;
+        const amdSock = amdBest ? extractSocket(amdBest) : null;
+        const intelSock = intelBest ? extractSocket(intelBest) : null;
+
         prosConsBlock =
-          `**Phân tích chuyên sâu AMD vs Intel ở phân khúc này:**\n` +
-          `- **Về phía AMD (${amdBest?.name || 'Ryzen'}):**\n` +
-          `  • *Điểm mạnh:* Kiến trúc nhân lớn hiệu suất IPC cao, tối ưu FPS gaming (đặc biệt game eSports & AAA), mức tiêu thụ điện/tỏa nhiệt mát hơn khi chơi game và nền tảng socket **AM5 (DDR5)** có vòng đời nâng cấp CPU mới rất dài.\n` +
-          `  • *Điểm yếu:* Ít nhân phụ (E-core) hơn Intel ở cùng tầm giá khi render/nén file nặng đồng thời; dòng AM5 bắt buộc đi cùng RAM DDR5.\n` +
-          `- **Về phía Intel (${intelBest?.name || 'Intel Core'}):**\n` +
-          `  • *Điểm mạnh:* Kiến trúc lai (P-Core + E-Core) cho tổng số nhân/luồng vượt trội, đa nhiệm nặng mượt (vừa làm việc, dựng Premiere có iGPU QuickSync trên bản không đuôi F, vừa mở nhiều tác vụ) và linh hoạt chọn Mainboard DDR4 hoặc DDR5.\n` +
-          `  • *Điểm yếu:* Điện năng tiêu thụ và nhiệt lượng khi full-load đa nhân cao hơn (cần tản khí tháp đôi hoặc AIO 240mm/360mm tốt), socket LGA1700 đã ở cuối vòng đời nâng cấp.`;
-        recommendationBlock =
-          `**Khuyến nghị chốt chọn tại PCHub:**\n` +
-          `- **Nên chọn AMD (${amdBest?.name || 'Ryzen'})** nếu bạn ưu tiên **chơi game FPS cao, máy chạy mát/tiết kiệm điện** và muốn nền tảng AM5 dễ nâng cấp CPU đời mới sau 2–4 năm.\n` +
-          `- **Nên chọn Intel (${intelBest?.name || 'Intel Core'})** nếu bạn làm **đa nhiệm nặng, dựng video Premiere, render CPU nhiều luồng** hoặc muốn tận dụng bo mạch chủ linh hoạt trong tầm giá.`;
+          `**Đánh giá theo nhu cầu (${userPurposeText}${userState.budget ? ` — ngân sách ${formatVnd(userState.budget)}` : ''}):**\n` +
+          `- **${intelBest?.name || 'Intel Core'} (${intelBest ? formatVnd(intelBest.price) : ''}):** ` +
+          `${intelSock ? `Socket ${intelSock}, ` : ''}${formatSpecsSummary(intelBest!).replace(/\s*\|\s*/g, ', ')}. ` +
+          `Ưu thế về hiệu năng đơn nhân/đa nhân và hỗ trợ PCIe 4.0/5.0 đầy đủ` +
+          `${amdIsApuG ? ' (không bị cắt giảm cache L3 & làn PCIe như dòng APU đuôi G)' : ''}` +
+          `; phù hợp kéo VGA rời chơi game FPS cao và làm việc đa nhiệm.${intelTdp >= 120 ? ` Lưu ý TDP ${intelTdp}W nên đi kèm tản nhiệt tháp tốt.` : ''}\n` +
+          `- **${amdBest?.name || 'AMD Ryzen'} (${amdBest ? formatVnd(amdBest.price) : ''}):** ` +
+          `${amdSock ? `Socket ${amdSock}, ` : ''}${formatSpecsSummary(amdBest!).replace(/\s*\|\s*/g, ', ')}. ` +
+          (amdIsApuG
+            ? `Có sẵn đồ họa tích hợp Vega rất mạnh (dùng tốt ngay cả khi chưa/không gắn VGA rời) và cực kỳ mát (${amdTdp || 65}W), tuy nhiên khi đã gắn card rời thì bộ nhớ đệm L3 bị cắt nhỏ hơn và chỉ chạy PCIe 3.0 nên hiệu năng game/xử lý nặng kém hơn đối thủ cùng tầm giá.`
+            : `Hiệu suất chơi game trên watt điện rất tốt, chạy mát${amdSock === 'AM5' ? ', nền tảng AM5 dùng DDR5 hỗ trợ nâng cấp CPU đời mới dài lâu' : ''}.`) +
+          (cheaperSide ? `\n- **Chênh lệch giá:** ${cheaperSide}.` : '');
+
+        const recommendIntel =
+          amdIsApuG || (hasDiscreteGpuInContext && intelBest && amdBest && intelBest.price <= amdBest.price * 1.12);
+        recommendationBlock = recommendIntel
+          ? `**Khuyến nghị chốt chọn cho bạn:** Với nhu cầu **${userPurposeText}**${hasDiscreteGpuInContext ? ' (và cấu hình đã có card đồ họa rời)' : ''}, bạn **nên chọn ${intelBest?.name}** — ${priceDiff > 0 ? `chỉ chênh ${formatVnd(priceDiff)} nhưng ` : ''}cho hiệu năng thực tế khi chơi game và đa nhiệm vượt trội hơn hẳn.`
+          : `**Khuyến nghị chốt chọn cho bạn:**\n` +
+            `- **Chọn ${amdBest?.name}** nếu bạn ưu tiên **chơi game mượt, máy mát tiết kiệm điện**${amdSock === 'AM5' ? ' và dễ nâng cấp lâu dài trên AM5' : ''}.\n` +
+            `- **Chọn ${intelBest?.name}** nếu bạn làm **đa nhiệm nặng, dựng Premiere hoặc các tác vụ tận dụng nhiều nhân/luồng**.`;
       } else if (targetCat === 'gpu' && hasNvidia && hasAmd) {
         const nvBest = comparedItems.find((p) => matchesBrand(p, 'NVIDIA'));
         const amdBest = comparedItems.find((p) => matchesBrand(p, 'AMD'));
@@ -777,24 +858,30 @@ function getSmartLocalAdvisorReply(
       } else {
         const cheapest = [...comparedItems].sort((a, b) => a.price - b.price)[0];
         const highest = [...comparedItems].sort((a, b) => b.price - a.price)[0];
+        const diff = highest.price - cheapest.price;
         prosConsBlock =
-          `**Nhận xét nhanh hiệu năng / giá thành (P/P):**\n` +
-          `- **Phương án tối ưu chi phí ("điểm ngọt"):** **${cheapest.name}** (${formatVnd(cheapest.price)}) có mức giá dễ tiếp cận nhất trong nhóm, đáp ứng tốt nhu cầu phổ thông – tầm trung.\n` +
-          `- **Phương án hiệu năng/trang bị cao hơn:** **${highest.name}** (${formatVnd(highest.price)}) nhỉnh hơn về thông số phần cứng, tản nhiệt/linh kiện cấp nguồn và dư địa tải nặng lâu dài.`;
+          `**Đánh giá theo nhu cầu (${userPurposeText}):**\n` +
+          `- **${cheapest.name}** (${formatVnd(cheapest.price)} — ${formatSpecsSummary(cheapest).replace(/\s*\|\s*/g, ', ')}): Tối ưu chi phí hơn **${formatVnd(diff)}**, phù hợp nếu bạn muốn dồn ngân sách sang linh kiện khác (VGA, SSD, màn hình).\n` +
+          `- **${highest.name}** (${formatVnd(highest.price)} — ${formatSpecsSummary(highest).replace(/\s*\|\s*/g, ', ')}): Nhỉnh hơn về thông số/phân khúc, phù hợp nếu bạn ưu tiên hiệu năng tối đa và dùng lâu dài ít phải nâng cấp.`;
         recommendationBlock =
-          `**Khuyến nghị chốt chọn tại PCHub:** Chọn **${cheapest.name}** nếu bạn muốn tối ưu ngân sách hiệu quả nhất; chọn **${highest.name}** nếu bạn ưu tiên hiệu năng cao và độ bền tải nặng dài hạn.`;
+          `**Khuyến nghị chốt chọn tại PCHub:** Chọn **${cheapest.name}** nếu muốn tối ưu ngân sách hiệu quả nhất; chọn **${highest.name}** nếu bạn cần dư địa hiệu năng cao hơn cho nhu cầu **${userPurposeText}**.`;
       }
+
+      const introContext =
+        historyMatchedItems.length >= 2 && brandsToCompare.length < 2
+          ? `Dưới đây là so sánh trực tiếp **${comparedItems.map((p) => p.name).join(' vs ')}** từ các cấu hình bạn vừa xem tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:`
+          : `Dưới đây là so sánh trực tiếp **${catLabel}**${
+              brandsToCompare.length >= 2 ? ` giữa **${brandsToCompare.join(' và ')}**` : ''
+            }${priceContext} dựa trên sản phẩm đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:`;
 
       return {
         text:
-          `Dưới đây là so sánh trực tiếp **${catLabel}**${
-            brandsToCompare.length >= 2 ? ` giữa **${brandsToCompare.join(' và ')}**` : ''
-          }${priceContext} dựa trên sản phẩm đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n\n` +
+          `${introContext}\n\n` +
           `| Sản phẩm | Hãng | Thông số chính | Giá tại PCHub |\n` +
           `| :--- | :--- | :--- | :--- |\n` +
           tableRows.join('\n') +
           `\n\n${prosConsBlock}\n\n${recommendationBlock}\n\n` +
-          `Bạn đang dùng (hoặc dự định ghép với) **Mainboard / màn hình và tác vụ chính** nào để mình chốt chính xác 1 mẫu hợp nhất cho bạn nhé?`,
+          `Bạn muốn mình chốt cấu hình dùng **${comparedItems[0]?.name}** hay **${comparedItems[1]?.name}** để đưa thẳng vào Build PC luôn nhé?`,
         modelUsed: 'local-rule-advisor',
         verifiedBuildProducts: comparedItems,
       };
