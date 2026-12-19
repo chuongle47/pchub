@@ -126,14 +126,22 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   }
 
   // 2. Detect explicit PC Build intent vs single component/comparison intent
+  const isAskingSingleComponentForPc =
+    /\b(cho\s*pc|cho\s*máy|lắp\s*vào|gắn\s*vào|nâng\s*cấp|thay\s*(?:cpu|chip|vga|card|ram|ssd|nguồn|main|tản)|mua\s*(?:lẻ|riêng|thêm))\b/i.test(
+      lower
+    );
+
   const hasExplicitBuildPhrase =
     /\b(build|lắp\s*pc|lắp\s*máy|dàn\s*pc|dàn\s*máy|bộ\s*pc|bộ\s*máy|cấu\s*hình\s*pc|lên\s*cấu\s*hình|tư\s*vấn\s*cấu\s*hình|cấu\s*hình)\b/i.test(
       lower
     ) ||
     (/\b(?:pc|máy\s*tính)\b/i.test(lower) &&
-      !matchedSingleCat &&
       !isComparison &&
-      /\b(triệu|tr|củ|gaming|văn\s*phòng|đồ\s*họa|chơi\s*game|render|dựng\s*phim|lập\s*trình)\b/i.test(lower));
+      !isAskingSingleComponentForPc &&
+      (/\b(triệu|tr|củ|gaming|văn\s*phòng|đồ\s*họa|chơi\s*game|render|dựng\s*phim|lập\s*trình)\b/i.test(lower) ||
+        /\b(có|dùng|chạy|xài|gắn|kèm|sử\s*dụng)\s+(?:chip|cpu|vga|card|ram|ssd|rtx|gtx|rx|intel|amd|ryzen|core)\b/i.test(
+          lower
+        )));
 
   const isPcBuild = Boolean(hasExplicitBuildPhrase && !isComparison);
   const isSingleComponentQuery = Boolean(!isPcBuild && (matchedSingleCat || isComparison));

@@ -195,13 +195,33 @@ function selectRepresentativeCatalog(
     }
 
     // For each of the 8 PC slots, include items right around target budget (above & below) for smooth step-up/down optimization
+    const preferIntelCpu = /\b(intel|core\s*i|core\s*ultra)\b/i.test(lowerMsg);
+    const preferAmdCpu = /\b(amd|ryzen|athlon)\b/i.test(lowerMsg);
+    const preferNvidiaGpu = /\b(nvidia|geforce|rtx|gtx)\b/i.test(lowerMsg);
+    const preferAmdGpu = /\b(radeon|\brx\s*\d)\b/i.test(lowerMsg);
+
     for (const [slot, ratio] of Object.entries(slotRatios)) {
       const target = budget * ratio;
-      const pool = (bySlot[slot] || []).sort((a, b) => Math.abs(a.price - target) - Math.abs(b.price - target));
+      let slotPool = bySlot[slot] || [];
+      if (slot === 'cpu' && preferIntelCpu && !preferAmdCpu) {
+        const intelOnly = slotPool.filter((p) => /intel|core/i.test(`${p.brand_name || ''} ${p.name}`));
+        if (intelOnly.length > 0) slotPool = intelOnly;
+      } else if (slot === 'cpu' && preferAmdCpu && !preferIntelCpu) {
+        const amdOnly = slotPool.filter((p) => /amd|ryzen|athlon/i.test(`${p.brand_name || ''} ${p.name}`));
+        if (amdOnly.length > 0) slotPool = amdOnly;
+      } else if (slot === 'gpu' && preferNvidiaGpu && !preferAmdGpu) {
+        const nvOnly = slotPool.filter((p) => /nvidia|geforce|rtx|gtx/i.test(`${p.brand_name || ''} ${p.name}`));
+        if (nvOnly.length > 0) slotPool = nvOnly;
+      } else if (slot === 'gpu' && preferAmdGpu && !preferNvidiaGpu) {
+        const amdGpuOnly = slotPool.filter((p) => /amd|radeon|\brx\s*\d/i.test(`${p.brand_name || ''} ${p.name}`));
+        if (amdGpuOnly.length > 0) slotPool = amdGpuOnly;
+      }
+
+      const pool = [...slotPool].sort((a, b) => Math.abs(a.price - target) - Math.abs(b.price - target));
       const budgetWindow = pool.slice(0, 12);
 
       // Also include a few lower and higher price anchors in that slot for flexibility
-      const byPriceAsc = [...(bySlot[slot] || [])].sort((a, b) => a.price - b.price);
+      const byPriceAsc = [...slotPool].sort((a, b) => a.price - b.price);
       const step = Math.max(1, Math.floor(byPriceAsc.length / 4));
       const anchors = [
         byPriceAsc[0],
