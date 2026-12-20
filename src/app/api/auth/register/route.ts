@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { verifyCaptchaChallenge, verifyGoogleRecaptcha } from '@/lib/captcha';
 
 export async function POST(request: Request) {
   try {
@@ -10,9 +9,6 @@ export async function POST(request: Request) {
     const dob = String(body.dob || '').trim();
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || '');
-    const recaptchaToken = String(body.recaptchaToken || '');
-    const captchaToken = String(body.captchaToken || '');
-    const captchaAnswer = String(body.captchaAnswer || '');
 
     if (!fullName || fullName.length < 2) {
       return NextResponse.json(
@@ -48,28 +44,6 @@ export async function POST(request: Request) {
         { success: false, message: 'Mật khẩu phải có tối thiểu 8 ký tự.' },
         { status: 400 }
       );
-    }
-
-    // Security Captcha verification
-    const hasGoogleKey = Boolean(
-      process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY && process.env.RECAPTCHA_SECRET_KEY
-    );
-    if (hasGoogleKey) {
-      const ok = await verifyGoogleRecaptcha(recaptchaToken);
-      if (!ok) {
-        return NextResponse.json(
-          { success: false, message: 'Xác minh reCAPTCHA không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.' },
-          { status: 400 }
-        );
-      }
-    } else {
-      const ok = verifyCaptchaChallenge(captchaToken, captchaAnswer);
-      if (!ok) {
-        return NextResponse.json(
-          { success: false, message: 'Mã xác minh bảo mật (Captcha) không chính xác. Vui lòng kiểm tra lại.' },
-          { status: 400 }
-        );
-      }
     }
 
     const admin = createAdminClient();

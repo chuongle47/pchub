@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, ArrowRight, User, Mail, Lock, Sparkles, Copy, Check, ShieldCheck, Phone, Calendar, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, User, Mail, Lock, Sparkles, Copy, Check, ShieldCheck, Phone, Calendar } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/lib/store';
 import { normalizeUser } from '@/lib/auth';
@@ -27,93 +27,6 @@ export default function RegisterPage() {
   const [isGeneratedPass, setIsGeneratedPass] = useState(false);
   const [hasSavedPassword, setHasSavedPassword] = useState(false);
   const [copiedPass, setCopiedPass] = useState(false);
-  const [captchaQuestion, setCaptchaQuestion] = useState('');
-  const [captchaToken, setCaptchaToken] = useState('');
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
-  const [recaptchaSiteKey, setRecaptchaSiteKey] = useState<string | null>(null);
-  const [recaptchaToken, setRecaptchaToken] = useState('');
-  const recaptchaRef = useRef<HTMLDivElement | null>(null);
-  const recaptchaWidgetIdRef = useRef<number | null>(null);
-
-  const resetRecaptcha = () => {
-    setRecaptchaToken('');
-    const grecaptcha = typeof window !== 'undefined' ? (window as any).grecaptcha : null;
-    if (grecaptcha && recaptchaWidgetIdRef.current !== null) {
-      try {
-        grecaptcha.reset(recaptchaWidgetIdRef.current);
-      } catch {}
-    }
-  };
-
-  const loadCaptcha = async () => {
-    try {
-      const res = await fetch('/api/auth/captcha', { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success) {
-        setCaptchaQuestion(data.question);
-        setCaptchaToken(data.token);
-        setCaptchaAnswer('');
-        setRecaptchaSiteKey(data.siteKey || null);
-      }
-    } catch {}
-  };
-
-  useEffect(() => {
-    loadCaptcha();
-  }, []);
-
-  useEffect(() => {
-    if (!recaptchaSiteKey || typeof window === 'undefined') return;
-    let cancelled = false;
-
-    const renderWidget = () => {
-      if (cancelled) return;
-      const grecaptcha = (window as any).grecaptcha;
-      if (!grecaptcha?.ready) return;
-      grecaptcha.ready(() => {
-        if (cancelled || !recaptchaRef.current || recaptchaRef.current.childElementCount > 0) return;
-        try {
-          recaptchaWidgetIdRef.current = grecaptcha.render(recaptchaRef.current, {
-            sitekey: recaptchaSiteKey,
-            theme: 'light',
-            callback: (token: string) => setRecaptchaToken(token),
-            'expired-callback': () => setRecaptchaToken(''),
-            'error-callback': () => setRecaptchaToken(''),
-          });
-        } catch {}
-      });
-    };
-
-    if ((window as any).grecaptcha?.render) {
-      renderWidget();
-      return () => { cancelled = true; };
-    }
-
-    const existingScript = document.querySelector('script[src*="google.com/recaptcha/api.js"]');
-    if (existingScript) {
-      const interval = setInterval(() => {
-        if ((window as any).grecaptcha?.render) {
-          clearInterval(interval);
-          renderWidget();
-        }
-      }, 100);
-      return () => {
-        cancelled = true;
-        clearInterval(interval);
-      };
-    }
-
-    (window as any).__pchubRecaptchaReady = renderWidget;
-    const script = document.createElement('script');
-    script.src = 'https://www.google.com/recaptcha/api.js?onload=__pchubRecaptchaReady&render=explicit&hl=vi';
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [recaptchaSiteKey]);
 
   const handleGenerateStrongPassword = () => {
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -226,16 +139,6 @@ export default function RegisterPage() {
       return;
     }
 
-    if (recaptchaSiteKey && !recaptchaToken) {
-      setError('Vui lòng hoàn thành xác minh reCAPTCHA');
-      return;
-    }
-
-    if (!recaptchaSiteKey && !captchaAnswer.trim()) {
-      setError('Vui lòng nhập kết quả xác minh bảo mật');
-      return;
-    }
-
     if (!formData.password || formData.password.length < 8) {
       setError('Mật khẩu phải có tối thiểu 8 ký tự');
       return;
@@ -268,16 +171,11 @@ export default function RegisterPage() {
           dob: formData.dob,
           email: emailTrimmed,
           password: formData.password,
-          recaptchaToken,
-          captchaToken,
-          captchaAnswer: captchaAnswer.trim(),
         }),
       });
       const regData = await regRes.json();
       if (!regRes.ok || !regData.success) {
         setError(regData.message || 'Đăng ký không thành công. Vui lòng thử lại.');
-        resetRecaptcha();
-        loadCaptcha();
         return;
       }
 
@@ -709,83 +607,6 @@ export default function RegisterPage() {
               </label>
             </div>
           )}
-
-          {/* Security Verification (reCAPTCHA) */}
-          <div style={{
-            background: '#f8fafc',
-            border: '1.5px solid #e2e8f0',
-            borderRadius: '10px',
-            padding: '12px 14px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>
-                <ShieldCheck size={16} color="#16a34a" />
-                {recaptchaSiteKey ? 'Xác minh bảo mật (Google reCAPTCHA)' : 'Xác minh bảo mật chống Bot'}
-              </span>
-              {!recaptchaSiteKey && (
-                <button
-                  type="button"
-                  onClick={loadCaptcha}
-                  title="Đổi mã xác minh khác"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    background: 'none',
-                    border: 'none',
-                    color: '#2563eb',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <RefreshCw size={12} /> Làm mới
-                </button>
-              )}
-            </div>
-
-            {recaptchaSiteKey ? (
-              <div style={{ display: 'flex', justifyContent: 'center', overflowX: 'auto', paddingTop: '2px' }}>
-                <div ref={recaptchaRef} />
-              </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{
-                  background: '#0f172a',
-                  color: '#ffffff',
-                  fontFamily: 'monospace',
-                  fontWeight: 800,
-                  fontSize: '15px',
-                  letterSpacing: '1px',
-                  padding: '9px 14px',
-                  borderRadius: '8px',
-                  userSelect: 'none',
-                  flexShrink: 0
-                }}>
-                  {captchaQuestion || '...'}
-                </div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="Nhập kết quả"
-                  value={captchaAnswer}
-                  onChange={(e) => setCaptchaAnswer(e.target.value)}
-                  required
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    padding: '9px 12px',
-                    border: '1.5px solid #cbd5e1',
-                    borderRadius: '8px',
-                    fontSize: '13.5px',
-                    fontWeight: 600,
-                    background: '#ffffff',
-                    outline: 'none'
-                  }}
-                />
-              </div>
-            )}
-          </div>
 
           {/* Terms */}
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', color: '#475569', cursor: 'pointer' }}>
