@@ -143,9 +143,13 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   const existingPsuWatt = psuWattMatch ? parseInt(psuWattMatch[1], 10) : null;
 
   // 0d. Detect comparison intent ("so sánh", "vs", "hay là", "khác gì", "nên chọn A hay B")
+  // Note: Do NOT treat "dùng chip AMD với PC 35 triệu" or "mua PC với 20 triệu" as comparison!
   const isComparison =
-    /\b(so\s*sánh|vs|versus|khác\s*gì|khác\s*nhau|hơn\s*không|đối\s*đầu)\b/i.test(lower) ||
-    /\b(giữa|chọn|mua|lấy|dùng)\b[^?.\n]{1,45}\b(hay|và|với|hoặc)\b/i.test(lower);
+    /\b(so\s*sánh|vs|versus|khác\s*gì|khác\s*nhau|hơn\s*không|đối\s*đầu|(?:cái|con|mẫu|bên)\s*nào\s*(?:tốt|mạnh|ngon|hợp|đáng)\s*hơn)\b/i.test(
+      lower
+    ) ||
+    /\bgiữa\b[^?.\n]{1,50}\b(và|hay|với)\b/i.test(lower) ||
+    /\b(nên\s*chọn|nên\s*mua|nên\s*lấy|chọn|lấy|mua|dùng)\b[^?.\n]{1,45}\b(hay|hay\s*là|hoặc)\b/i.test(lower);
 
   // 1. Detect explicit single component category first
   let matchedSingleCat: (typeof CATEGORY_KEYWORDS_CONFIG)[number] | undefined = undefined;
@@ -166,10 +170,14 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   }
 
   // 2. Detect explicit PC Build intent vs single component/comparison intent
+  const hasBudgetInQuery = /\b(\d+(?:[.,]\d+)?)\s*(triệu|tr|m|củ)\b/i.test(lower);
   const isAskingSingleComponentForPc =
-    /\b(cho\s*pc|cho\s*máy|lắp\s*vào|gắn\s*vào|nâng\s*cấp|thay\s*(?:cpu|chip|vga|card|ram|ssd|nguồn|main|tản)|mua\s*(?:lẻ|riêng|thêm))\b/i.test(
+    /\b(nâng\s*cấp|lắp\s*vào|gắn\s*vào|thay\s*(?:cpu|chip|vga|card|ram|ssd|nguồn|main|tản)|mua\s*(?:lẻ|riêng|thêm))\b/i.test(
       lower
-    );
+    ) ||
+    (/\b(cho\s*pc|cho\s*máy)\b/i.test(lower) &&
+      !hasBudgetInQuery &&
+      !/\b(build|lắp|dựng|lên|bộ\s*pc|dàn\s*pc)\b/i.test(lower));
 
   const hasExplicitBuildPhrase =
     !isPolicyQuestion &&

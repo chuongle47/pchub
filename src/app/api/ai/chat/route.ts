@@ -356,13 +356,27 @@ export async function POST(request: NextRequest) {
     }
 
     // Only treat a follow-up turn as modifying the previous PC build if the user explicitly uses a swap/modify verb
-    // AND is NOT asking a standalone comparison or general advisory question (e.g. "so sánh giữa chip AMD và Intel tầm 10 triệu")!
+    // OR expresses a component preference ("muốn dùng chip amd", "dùng card nvidia", "lấy ram 32gb") right after seeing a PC build
+    // AND is NOT asking a standalone comparison or general advisory question!
+    const isFollowUpBuildPreference =
+      hadPastBuild &&
+      !currentIntent.isComparison &&
+      !currentIntent.isPolicyQuestion &&
+      !currentIntent.isBrandAdviceQuestion &&
+      /\b(muốn\s*dùng|dùng|chạy|xài|lấy|chọn|thích|ưu\s*tiên|đổi|thay|chuyển\s*sang|nâng|hạ|thêm|bớt|bỏ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(
+        lowerMessage
+      ) &&
+      !/\b(tư\s*vấn\s*lẻ|mua\s*lẻ|giá\s*bao\s*nhiêu|có\s*những\s*mẫu\s*nào|liệt\s*kê)\b/i.test(lowerMessage);
+
     const isStandaloneQuestion =
       Boolean(currentIntent.isComparison) ||
+      Boolean(currentIntent.isPolicyQuestion) ||
+      Boolean(currentIntent.isBrandAdviceQuestion) ||
       /\b(so\s*sánh|khác\s*gì|khác\s*nhau|vs|versus|là\s*gì|giá\s*bao\s*nhiêu|nên\s*mua\s*hãng\s*nào|tư\s*vấn\s*lẻ)\b/i.test(
         lowerMessage
       ) ||
       (Boolean(currentIntent.isSingleComponentQuery) &&
+        !isFollowUpBuildPreference &&
         !/\b(đổi|thay|bỏ|giữ|nâng\s*ngân\s*sách|hạ\s*ngân\s*sách|tăng\s*ngân\s*sách|giảm\s*ngân\s*sách|trong\s*cấu\s*hình|của\s*bộ)\b/i.test(
           lowerMessage
         ));
@@ -370,9 +384,7 @@ export async function POST(request: NextRequest) {
     const isComponentSwapOrCustomization =
       hadPastBuild &&
       !isStandaloneQuestion &&
-      /\b(đổi|thay|chuyển\s*sang|nâng|hạ|thêm|bớt|bỏ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(
-        lowerMessage
-      ) &&
+      isFollowUpBuildPreference &&
       !(
         /(chuột|bàn phím|tai nghe|loa)/i.test(lowerMessage) &&
         !/(cấu hình|pc|máy)/i.test(lowerMessage)
@@ -421,13 +433,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const finalIsPcBuild = isCurrentExplicitBuild || isPcBuild;
     const intent = {
       ...currentIntent,
       category: isCurrentExplicitBuild ? 'pc_build' : inheritedCategory || currentIntent.category,
       categoryName: isCurrentExplicitBuild ? 'PC Trọn Bộ' : inheritedCategoryName || currentIntent.categoryName,
       brand: isCurrentExplicitBuild ? undefined : currentIntent.brand || inheritedBrand,
       brandSlug: isCurrentExplicitBuild ? undefined : currentIntent.brandSlug || inheritedBrandSlug,
-      isPcBuild: isCurrentExplicitBuild || isPcBuild,
+      isPcBuild: finalIsPcBuild,
+      isSingleComponentQuery: finalIsPcBuild ? false : currentIntent.isSingleComponentQuery,
     };
 
     // 3. Load ALL active products across all price tiers from Supabase
