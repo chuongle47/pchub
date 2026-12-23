@@ -342,13 +342,15 @@ export async function POST(request: NextRequest) {
         if (turnText) {
           const pastIntent = parseUserHardwareIntent(turnText);
           if (
-            pastIntent.isPcBuild ||
-            turnText.toLowerCase().includes('cấu hình') ||
-            turnText.toLowerCase().includes('bảng linh kiện') ||
-            turnText.includes('build-pc')
+            (turn.role === 'user' && pastIntent.isPcBuild) ||
+            turnText.includes('pchub-action') ||
+            turnText.includes('| Loại | Sản phẩm | Giá |')
           ) {
             hadPastBuild = true;
             pastPresetKey = matchPresetKeyFromText(turnText);
+            break;
+          }
+          if (turn.role === 'user' && pastIntent.category && pastIntent.category !== 'pc_build') {
             break;
           }
         }
@@ -408,16 +410,25 @@ export async function POST(request: NextRequest) {
         : currentIntent.brandSlug;
     let isPcBuild = isCurrentExplicitBuild;
 
-    // Always inherit single-component category from recent turns if current query omits it (e.g. "còn hãng asus thì sao?", "so sánh với msi?")
+    // Always inherit single-component category & price range from recent turns if current query omits them (e.g. "còn hãng asus thì sao?", "so sánh với msi?")
+    let inheritedMinPrice = currentIntent.minPrice;
+    let inheritedMaxPrice = currentIntent.maxPrice;
+    let inheritedTargetPrice = currentIntent.targetPrice;
+
     if (!hasCurrentExplicitCat && !isCurrentExplicitBuild && Array.isArray(history)) {
       for (let i = history.length - 1; i >= 0; i--) {
         const turn = history[i];
         const turnText = typeof turn.content === 'string' ? turn.content : typeof turn.text === 'string' ? turn.text : '';
-        if (!turnText) continue;
+        if (!turnText || turn.role !== 'user') continue;
         const pastIntent = parseUserHardwareIntent(turnText);
         if (pastIntent.category && pastIntent.category !== 'pc_build') {
           inheritedCategory = pastIntent.category;
           inheritedCategoryName = pastIntent.categoryName;
+          if (!inheritedTargetPrice && !inheritedMaxPrice && !inheritedMinPrice) {
+            inheritedTargetPrice = pastIntent.targetPrice;
+            inheritedMaxPrice = pastIntent.maxPrice;
+            inheritedMinPrice = pastIntent.minPrice;
+          }
           break;
         }
         if (pastIntent.isPcBuild) break;
@@ -439,19 +450,22 @@ export async function POST(request: NextRequest) {
           inheritedBrand = pastIntent.brand;
           inheritedBrandSlug = pastIntent.brandSlug;
         }
-        if (!isPcBuild && pastIntent.isPcBuild && !currentIntent.category) {
+        if (!isPcBuild && pastIntent.isPcBuild && !currentIntent.category && !inheritedCategory) {
           isPcBuild = pastIntent.isPcBuild;
         }
       }
     }
 
-    const finalIsPcBuild = isCurrentExplicitBuild || isPcBuild;
+    const finalIsPcBuild = isCurrentExplicitBuild || (isPcBuild && !inheritedCategory);
     const intent = {
       ...currentIntent,
       category: isCurrentExplicitBuild ? 'pc_build' : inheritedCategory || currentIntent.category,
       categoryName: isCurrentExplicitBuild ? 'PC Trọn Bộ' : inheritedCategoryName || currentIntent.categoryName,
       brand: isCurrentExplicitBuild ? undefined : currentIntent.brand || inheritedBrand,
       brandSlug: isCurrentExplicitBuild ? undefined : currentIntent.brandSlug || inheritedBrandSlug,
+      minPrice: inheritedMinPrice,
+      maxPrice: inheritedMaxPrice,
+      targetPrice: inheritedTargetPrice,
       isPcBuild: finalIsPcBuild,
       isSingleComponentQuery: finalIsPcBuild ? false : currentIntent.isSingleComponentQuery,
     };
