@@ -408,6 +408,22 @@ export async function POST(request: NextRequest) {
         : currentIntent.brandSlug;
     let isPcBuild = isCurrentExplicitBuild;
 
+    // Always inherit single-component category from recent turns if current query omits it (e.g. "còn hãng asus thì sao?", "so sánh với msi?")
+    if (!hasCurrentExplicitCat && !isCurrentExplicitBuild && Array.isArray(history)) {
+      for (let i = history.length - 1; i >= 0; i--) {
+        const turn = history[i];
+        const turnText = typeof turn.content === 'string' ? turn.content : typeof turn.text === 'string' ? turn.text : '';
+        if (!turnText) continue;
+        const pastIntent = parseUserHardwareIntent(turnText);
+        if (pastIntent.category && pastIntent.category !== 'pc_build') {
+          inheritedCategory = pastIntent.category;
+          inheritedCategoryName = pastIntent.categoryName;
+          break;
+        }
+        if (pastIntent.isPcBuild) break;
+      }
+    }
+
     if (
       !isStandaloneQuestion &&
       !isComponentSwapOrCustomization &&
@@ -419,15 +435,11 @@ export async function POST(request: NextRequest) {
         const turnText = typeof turn.content === 'string' ? turn.content : typeof turn.text === 'string' ? turn.text : '';
         if (!turnText || isCurrentExplicitBuild || hasCurrentExplicitCat) break;
         const pastIntent = parseUserHardwareIntent(turnText);
-        if (!inheritedCategory && pastIntent.category && pastIntent.category !== 'pc_build') {
-          inheritedCategory = pastIntent.category;
-          inheritedCategoryName = pastIntent.categoryName;
-        }
         if (!inheritedBrand && pastIntent.brand) {
           inheritedBrand = pastIntent.brand;
           inheritedBrandSlug = pastIntent.brandSlug;
         }
-        if (!isPcBuild && pastIntent.isPcBuild) {
+        if (!isPcBuild && pastIntent.isPcBuild && !currentIntent.category) {
           isPcBuild = pastIntent.isPcBuild;
         }
       }

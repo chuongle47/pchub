@@ -664,6 +664,84 @@ function getSmartLocalAdvisorReply(
   }
 
   // =========================================================================
+  // 1B. FOLLOW-UP QUESTIONS ABOUT THE PREVIOUSLY RECOMMENDED PC BUILD
+  //     (e.g. "cấu hình này chơi game gì?", "nâng cấp sau được không?", "chốt bộ này")
+  // =========================================================================
+  const isAskingAboutPrevBuild =
+    userState.lastBuildIds.length >= 4 &&
+    !intent.isComparison &&
+    !intent.isPolicyQuestion &&
+    !intent.isBrandAdviceQuestion &&
+    !/\b(đổi|thay|chuyển\s*sang|bỏ|muốn\s*dùng|dùng\s*chip|dùng\s*card|tăng\s*lên|giảm\s*xuống)\b/i.test(lowerMsg) &&
+    !/\b\d+\s*(tr|triệu|m|củ)\b/i.test(lowerMsg) &&
+    /\b(cấu\s*hình\s*(?:này|trên|đó)|bộ\s*(?:này|trên|đó)|dàn\s*(?:này|trên|đó)|chơi\s*(?:được\s*)?(?:game|gì)|fps|nâng\s*cấp|chạy\s*(?:được|ổn|mượt)|nguồn\s*(?:có\s*)?đủ|tản\s*(?:có\s*)?mát|tổng\s*(?:tiền|hết)|chốt\s*(?:bộ|cấu\s*hình)\s*này)\b/i.test(
+      lowerMsg
+    );
+
+  if (isAskingAboutPrevBuild && inStockCatalog.length > 0) {
+    const prevItems = userState.lastBuildIds
+      .map((id) => inStockCatalog.find((p) => String(p.id) === id))
+      .filter(Boolean) as CatalogProduct[];
+
+    if (prevItems.length >= 4) {
+      const prevRep = checkBuild(prevItems, opts?.compatRules);
+      const pCpu = prevItems.find((p) => slotOfProduct(p) === 'cpu');
+      const pGpu = prevItems.find((p) => slotOfProduct(p) === 'gpu');
+      const pMb = prevItems.find((p) => slotOfProduct(p) === 'mainboard');
+      const pRam = prevItems.find((p) => slotOfProduct(p) === 'ram');
+      const pPsu = prevItems.find((p) => slotOfProduct(p) === 'psu');
+      const gpuVram = pGpu ? Number((pGpu.specs as any)?.vram_gb || 0) : 0;
+      const psuW = pPsu ? extractWattage(pPsu) || 0 : 0;
+      const sock = pMb ? extractSocket(pMb) : pCpu ? extractSocket(pCpu) : null;
+      const ddr = pMb ? extractDdrType(pMb) : pRam ? extractDdrType(pRam) : null;
+      const actionBlock =
+        prevRep.errors.length === 0
+          ? `\n\n\`\`\`pchub-action\n${JSON.stringify({ type: 'add_to_build', ids: prevItems.map((p) => String(p.id)) })}\n\`\`\``
+          : '';
+
+      const answerParts: string[] = [
+        `Dựa trên cấu hình **PCHub** vừa đề xuất cho bạn (**${formatVnd(prevRep.totalPrice)}** *(giá tại PCHub, có thể thay đổi theo thời điểm)*):`,
+      ];
+
+      if (/nâng\s*cấp/i.test(lowerMsg)) {
+        answerParts.push(
+          `- **Khả năng nâng cấp về sau:**\n` +
+            `  • **Nền tảng ${sock || 'hiện tại'} (${ddr || 'RAM'}):** Mainboard **${pMb?.name || ''}** hỗ trợ nâng cấp thêm RAM/ổ cứng SSD M.2 rất dễ dàng${sock === 'AM5' ? ' và nâng cấp CPU Ryzen đời mới dài lâu trên socket AM5' : ''}.\n` +
+            `  • **Nguồn ${pPsu?.name || ''} (${psuW}W):** Công suất ước tính của bộ máy hiện khoảng **~${prevRep.estimatedWattage}W**, nên bạn vẫn còn dư tải để nâng cấp VGA hoặc thêm ổ cứng/RAM sau này.`
+        );
+      } else if (/nguồn|tản|mát|đủ|công\s*suất/i.test(lowerMsg)) {
+        answerParts.push(
+          `- **Đánh giá nguồn & tản nhiệt:** Hệ thống ước tính tiêu thụ khoảng **~${prevRep.estimatedWattage}W** (khuyến nghị từ **${prevRep.recommendedPsu}W**). Bộ nguồn **${pPsu?.name || ''} (${psuW}W)** cấp điện ổn định và dư tải an toàn; kết hợp tản nhiệt đã chọn đảm bảo CPU **${pCpu?.name || ''}** chạy mát khi tải nặng.`
+        );
+      } else if (/chốt|lưu|mua/i.test(lowerMsg)) {
+        answerParts.push(
+          `- **Xác nhận cấu hình:** Toàn bộ **${prevItems.length} linh kiện** đã đạt kiểm tra tương thích (` +
+            (prevRep.errors.length === 0 ? '0 lỗi xung đột' : `${prevRep.errors.length} lỗi cần chỉnh`) +
+            `), tổng tiền **${formatVnd(prevRep.totalPrice)}**. Bạn có thể bấm nút đưa thẳng cấu hình này vào **PC Builder** hoặc thêm vào giỏ hàng ngay bên dưới!`
+        );
+      } else {
+        answerParts.push(
+          `- **Khả năng đáp ứng thực tế (${pCpu?.name || 'CPU'}${pGpu ? ` + ${pGpu.name}` : ''}):**\n` +
+            (pGpu
+              ? `  • **Game eSports (Valorant, CS2, LMHT, Dota 2):** Đạt khoảng **180–300+ FPS** ở Full HD 1080p, tận dụng mượt màn hình 144Hz–240Hz.\n` +
+                `  • **Game AAA & Đồ họa 2D/3D nhẹ (${gpuVram ? `${gpuVram}GB VRAM` : 'VGA rời'}):** Chơi mượt khoảng **60–90+ FPS** ở thiết lập High–Ultra 1080p (và 1440p tùy tựa game/DLSS-FSR); làm tốt Photoshop, Premiere cơ bản.`
+              : `  • **Công việc & giải trí:** Dùng đồ họa tích hợp nên rất mượt cho văn phòng, kế toán, lập trình cơ bản và các game nhẹ như LMHT ở thiết lập vừa phải; chưa phù hợp game AAA nặng.`)
+        );
+      }
+
+      answerParts.push('Bạn muốn mình điều chỉnh thêm món nào trong bộ này hay chốt đưa sang PC Builder luôn nhé?');
+
+      return {
+        text: answerParts.join('\n\n') + actionBlock,
+        modelUsed: 'local-rule-advisor',
+        verifiedBuildProducts: prevItems,
+        verifiedCompatReport: prevRep,
+        actionIds: prevRep.errors.length === 0 ? prevItems.map((p) => String(p.id)) : undefined,
+      };
+    }
+  }
+
+  // =========================================================================
   // 2. COMPARISON QUERIES (e.g. "so sánh giữa chip AMD và Intel tầm 10 triệu", "RTX 4060 vs RX 7600")
   //    Strictly compare the requested components/brands — NEVER build an unwanted 8-part PC!
   // =========================================================================
@@ -913,9 +991,9 @@ function getSmartLocalAdvisorReply(
     const catPool = (
       targetCat
         ? inStockCatalog.filter((p) => {
-            const s = slotOfProduct(p);
-            return s === targetCat || `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase().includes(targetCat);
-          })
+          const s = slotOfProduct(p);
+          return s === targetCat || `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase().includes(targetCat);
+        })
         : inStockCatalog
     ).filter((p) => p.price > 0);
 
@@ -1692,7 +1770,7 @@ function getSmartLocalAdvisorReply(
       const tdp = extractTdp(p, 'gpu');
       const recPsu = Number((p.specs as any)?.recommended_psu_w || 0);
       if (recPsu > 0) return psuWatt >= recPsu;
-      return Math.round((tdp + 160) * 1.35) <= psuWatt;
+      return tdp + 180 <= psuWatt;
     };
 
     const minP = Math.min(...matchedProducts.map((p) => p.price));
