@@ -293,10 +293,8 @@ ${compatReportText}
   }
 
   const candidateModels = [
-    'gemini-flash-lite-latest',
     'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash-lite',
+    'gemini-flash-lite-latest',
   ];
 
   const baseContents: any[] = [
@@ -365,13 +363,18 @@ ${compatReportText}
     ]
     : undefined;
 
+  const overallDeadline = Date.now() + 12000;
+
   for (const model of candidateModels) {
+    if (Date.now() >= overallDeadline) break;
     try {
       const contents = [...baseContents];
       let verifiedBuildProducts: CatalogProduct[] | undefined;
       let verifiedCompatReport: CheckBuildReport | undefined;
 
-      for (let round = 0; round < 5; round++) {
+      for (let round = 0; round < 3; round++) {
+        const remainingMs = overallDeadline - Date.now();
+        if (remainingMs < 1500) break;
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const response = await fetch(url, {
           method: 'POST',
@@ -385,7 +388,7 @@ ${compatReportText}
               maxOutputTokens: 2800,
             },
           }),
-          signal: AbortSignal.timeout(9500),
+          signal: AbortSignal.timeout(Math.min(7500, remainingMs)),
         });
 
         if (!response.ok) {
@@ -1878,10 +1881,8 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
   const prompt = buildCompatibilityPrompt(selected);
 
   const candidateModels = [
-    'gemini-flash-lite-latest',
     'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash-lite',
+    'gemini-flash-lite-latest',
   ];
 
   let lastError: any = null;
@@ -1900,7 +1901,7 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
             maxOutputTokens: 4096,
           }
         }),
-        signal: AbortSignal.timeout(25000) // 25s per model, allowing 2 attempts in 45s window
+        signal: AbortSignal.timeout(10000)
       });
 
       if (!response.ok) {
