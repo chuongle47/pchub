@@ -857,11 +857,15 @@ export function buildUserStateSummary(
       if (m) reusableParts.add(m[0].trim());
     }
 
-    // Do not lock preferredCpuBrand when the user is comparing BOTH Intel and AMD!
+    // Do not lock preferredCpuBrand when the user is comparing BOTH Intel and AMD or asking a standalone compatibility check!
     const mentionsBothCpuBrands =
       /\b(intel|core i|core ultra)\b/i.test(low) && /\b(amd|ryzen|athlon)\b/i.test(low);
+    const isCompatTurn =
+      /\b(tương thích|lắp.*được không|gắn.*được không|chạy.*ổn không|chạy.*được không|có ổn không|đủ nguồn|sập nguồn)\b/i.test(
+        low
+      );
 
-    if (!mentionsBothCpuBrands) {
+    if (!mentionsBothCpuBrands && !isCompatTurn) {
       if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:intel)/i.test(low)) {
         preferredCpuBrand = 'intel';
       }

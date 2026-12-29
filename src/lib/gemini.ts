@@ -1789,7 +1789,11 @@ function getSmartLocalAdvisorReply(
           });
 
         for (const apuCpu of apuCpus) {
-          const mbCand = filterCandidates('mainboard', apuCpu, null)[0];
+          const mbPoolForApu = filterCandidates('mainboard', apuCpu, null).filter((m) => {
+            if (/\bi[79]-\d{4,5}K/i.test(apuCpu.name) && /H610/i.test(m.name)) return false;
+            return true;
+          });
+          const mbCand = mbPoolForApu[0];
           if (!mbCand) continue;
           const ramDual = filterCandidates('ram', apuCpu, mbCand).filter(
             (r) => Number((r.specs as any)?.sticks || (/\b2\s*[x×]\s*\d+|dual/i.test(r.name) ? 2 : 1)) >= 2
@@ -1983,13 +1987,16 @@ function getSmartLocalAdvisorReply(
         const cheapestGpuInStore = inStockCatalog
           .filter((p) => slotOfProduct(p) === 'gpu' && p.price > 0)
           .sort((a, b) => a.price - b.price)[0];
-        workloadHeading = `tối ưu trong trần ngân sách ${formatVnd(budget)} (APU đồ họa tích hợp — sẵn sàng nâng VGA rời)`;
+        const isAmdApu = /ryzen|amd/i.test(cpuP?.name || '');
+        const igpuLabel = isAmdApu ? 'AMD Radeon Vega' : 'Intel UHD Graphics';
+        workloadHeading = `tối ưu trong trần ngân sách ${formatVnd(budget)} (đồ họa tích hợp — sẵn sàng nâng VGA rời)`;
         whyFitParagraph =
-          `Để giữ đúng tổng tiền **không vượt ${formatVnd(budget)}** (do card đồ họa rời rẻ nhất đang bán tại PCHub hiện là ${cheapestGpuInStore ? `${cheapestGpuInStore.name} — ${formatVnd(cheapestGpuInStore.price)}` : 'từ ~7 triệu'}, nếu gắn sẵn VGA rời tổng bộ máy sẽ từ ~${formatVnd(discreteGpuFloorPrice || 15500000)}), cấu hình sử dụng **${cpuP?.name || 'APU Ryzen'}** tích hợp nhân đồ họa Radeon Vega mạnh mẽ, kết hợp **${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase}**, SSD NVMe 1TB và **nguồn ${psuWattLabel || 650}W dư tải** để bạn dùng mượt ngay hôm nay và chỉ cần cắm thêm RX 7600 / RTX 4060 về sau mà không phải đổi nguồn hay mainboard.`;
-        perfExpectation =
-          '**Hiệu năng kỳ vọng:** Làm việc văn phòng, học tập, Photoshop/Edit cơ bản rất mượt; chơi game eSports nhẹ (LMHT, Valorant, CS2 Low–Medium 1080p) khoảng 60–120+ FPS nhờ đồ họa tích hợp Vega + RAM kênh đôi.';
-        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'Đa nhân mạnh'} tích hợp sẵn GPU Radeon Vega, xử lý tốt đa nhiệm & game eSports nhẹ trong khi chờ nâng VGA rời.`;
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} tối ưu trực tiếp băng thông cho đồ họa tích hợp Vega và đa nhiệm.`;
+          `Để giữ đúng tổng tiền **không vượt ${formatVnd(budget)}** (do card đồ họa rời rẻ nhất đang bán tại PCHub hiện là ${cheapestGpuInStore ? `${cheapestGpuInStore.name} — ${formatVnd(cheapestGpuInStore.price)}` : 'từ ~7 triệu'}, nếu gắn sẵn VGA rời tổng bộ máy sẽ từ ~${formatVnd(discreteGpuFloorPrice || 15500000)}), cấu hình sử dụng **${cpuP?.name || 'APU'}** tích hợp nhân đồ họa **${igpuLabel}**, kết hợp **${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase}**, SSD NVMe 1TB và **nguồn ${psuWattLabel || 650}W dư tải** để bạn dùng mượt ngay hôm nay và chỉ cần cắm thêm RX 7600 / RTX 4060 về sau mà không phải đổi nguồn hay mainboard.`;
+        perfExpectation = isAmdApu
+          ? '**Hiệu năng kỳ vọng:** Làm việc văn phòng, học tập, Photoshop/Edit cơ bản rất mượt; chơi game eSports nhẹ (LMHT, Valorant, CS2 Low–Medium 1080p) khoảng 60–120+ FPS nhờ đồ họa tích hợp AMD Radeon Vega + RAM kênh đôi.'
+          : '**Hiệu năng kỳ vọng:** Làm việc văn phòng, học tập, lập trình, Photoshop cơ bản rất mượt; chơi tốt game eSports nhẹ (LMHT, Valorant Low 1080p) trong khi chờ nâng cấp thêm VGA rời để chiến game AAA.';
+        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'Đa nhân mạnh'} tích hợp sẵn đồ họa ${igpuLabel}, xử lý tốt đa nhiệm & game nhẹ trong khi chờ nâng VGA rời.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} tối ưu trực tiếp băng thông cho đồ họa tích hợp ${igpuLabel} và đa nhiệm.`;
         specReasons.storage = 'SSD NVMe tốc độ cao giúp khởi động Windows, phần mềm và tải game nhanh gọn.';
       } else if (/premiere|davinci|after\s*effects|dựng|video/i.test(workloadCombined)) {
         workloadHeading = 'dựng phim & chỉnh sửa video (Premiere / DaVinci / After Effects)';
