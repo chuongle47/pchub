@@ -754,9 +754,10 @@ export function buildUserStateSummary(
   const avoidedBrands = new Set<string>();
 
   const extractBudgetFromText = (t: string): number | undefined => {
-    const mRange = t.match(/(\d+)\s*[-–đến]+\s*(\d+)\s*(tr|triệu|m|củ)/i);
+    const norm = t.replace(/\b(tiệu|trệu|tịu|triêu|triẹu|trieu|trieeu)\b/gi, 'triệu').replace(/(\d+(?:[.,]\d+)?)\s*cu\b/gi, '$1 củ');
+    const mRange = norm.match(/(\d+)\s*[-–đến]+\s*(\d+)\s*(tr|triệu|m|củ)/i);
     if (mRange) return Number(mRange[2]) * 1000000;
-    const mSingle = t.match(/(\d+(?:[.,]\d+)?)\s*(tr|triệu|m|củ)/i);
+    const mSingle = norm.match(/(\d+(?:[.,]\d+)?)\s*(tr|triệu|m|củ)/i);
     if (mSingle) {
       const val = Math.round(parseFloat(mSingle[1].replace(',', '.')) * 1000000);
       if (val >= 1000000) return val;

@@ -2,6 +2,7 @@
 import { createAdminClient as createClient } from '@/lib/supabase/admin';
 import { ProductDataTable } from '@/components/admin/products/ProductDataTable';
 
+export const dynamic = 'force-dynamic';
 export const revalidate = 0; // Fresh list for admin
 
 interface Props {
@@ -29,6 +30,24 @@ export default async function AdminProductsPage({ searchParams }: Props) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
+  // 0. Fetch categories & brands first so filters support both UUID and slug cleanly
+  const [{ data: categories }, { data: brands }] = await Promise.all([
+    supabase.from('categories').select('id, name, slug').order('sort_order', { ascending: true }),
+    supabase.from('brands').select('id, name, slug').order('name', { ascending: true }),
+  ]);
+
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const resolvedCatId = cat
+    ? uuidRe.test(cat)
+      ? cat
+      : (categories || []).find((c) => c.slug === cat || c.name.toLowerCase() === cat.toLowerCase())?.id || cat
+    : '';
+  const resolvedBrandId = brand
+    ? uuidRe.test(brand)
+      ? brand
+      : (brands || []).find((b) => b.slug === brand || b.name.toLowerCase() === brand.toLowerCase())?.id || brand
+    : '';
+
   // 1. Build Query
   let query = supabase
     .from('products')
@@ -40,11 +59,11 @@ export default async function AdminProductsPage({ searchParams }: Props) {
   if (q) {
     query = query.or(`name.ilike.%${q}%,sku.ilike.%${q}%`);
   }
-  if (cat) {
-    query = query.eq('category_id', cat);
+  if (resolvedCatId) {
+    query = query.eq('category_id', resolvedCatId);
   }
-  if (brand) {
-    query = query.eq('brand_id', brand);
+  if (resolvedBrandId) {
+    query = query.eq('brand_id', resolvedBrandId);
   }
   if (stock === 'in_stock') {
     query = query.gt('stock', 0);
@@ -59,16 +78,8 @@ export default async function AdminProductsPage({ searchParams }: Props) {
 
   query = query.order('created_at', { ascending: false }).range(from, to);
 
-  // 2. Fetch data in parallel
-  const [
-    { data: products, count: totalCount, error },
-    { data: categories },
-    { data: brands }
-  ] = await Promise.all([
-    query,
-    supabase.from('categories').select('id, name').order('sort_order', { ascending: true }),
-    supabase.from('brands').select('id, name').order('name', { ascending: true }),
-  ]);
+  // 2. Fetch filtered products
+  const { data: products, count: totalCount, error } = await query;
 
   if (error) {
     console.error('Error fetching admin products:', error);

@@ -99,12 +99,43 @@ function parseAmount(numStr: string, unit: string): number | null {
   const val = parseFloat(numStr.replace(/,/g, '.'));
   if (isNaN(val)) return null;
   if (unit === 'k' || unit === 'nghìn' || unit === 'ngàn') return val * 1000;
-  if (unit === 'tr' || unit === 'triệu' || unit === 'm' || unit === 'củ') return val * 1000000;
+  if (
+    unit === 'tr' ||
+    unit === 'triệu' ||
+    unit === 'trieu' ||
+    unit === 'tiệu' ||
+    unit === 'trệu' ||
+    unit === 'tịu' ||
+    unit === 'm' ||
+    unit === 'củ' ||
+    unit === 'cu'
+  ) {
+    return val * 1000000;
+  }
   return val;
 }
 
+function normalizeNaturalVietnamese(raw: string): string {
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/\b(tiệu|trệu|tịu|triêu|triẹu|trieu|trieeu)\b/gi, 'triệu')
+    .replace(/(\d+(?:[.,]\d+)?)\s*cu\b/gi, '$1 củ')
+    .replace(/\bchoi\s*game\b/gi, 'chơi game')
+    .replace(/\bdo\s*hoa\b/gi, 'đồ họa')
+    .replace(/\bvan\s*phong\b/gi, 'văn phòng')
+    .replace(/\bhoc\s*tap\b/gi, 'học tập')
+    .replace(/\blap\s*trinh\b/gi, 'lập trình')
+    .replace(/\bdung\s*phim\b/gi, 'dựng phim')
+    .replace(/\bmay\s*tinh\b/gi, 'máy tính')
+    .replace(/\bcau\s*hinh\b/gi, 'cấu hình')
+    .replace(/\btu\s*van\b/gi, 'tư vấn')
+    .replace(/\bso\s*sanh\b/gi, 'so sánh')
+    .replace(/\bnang\s*cap\b/gi, 'nâng cấp');
+}
+
 export function parseUserHardwareIntent(query: string): ParsedUserIntent {
-  const lower = query.toLowerCase().trim();
+  const lower = normalizeNaturalVietnamese(query);
 
   // 0. Detect store policy questions (warranty, assembly, installment, shipping, returns)
   const isPolicyQuestion =
@@ -171,6 +202,10 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
 
   // 2. Detect explicit PC Build intent vs single component/comparison intent
   const hasBudgetInQuery = /\b(\d+(?:[.,]\d+)?)\s*(triệu|tr|m|củ)\b/i.test(lower);
+  const hasWorkloadKeyword =
+    /\b(gaming|chơi\s*game|game|valorant|cs2|lmht|lol|pubg|aaa|đồ\s*họa|render|blender|3d|dựng\s*phim|premiere|davinci|photoshop|văn\s*phòng|học\s*tập|kế\s*toán|lập\s*trình|code|docker|chạy\s*ai|llm|stream|làm\s*việc)\b/i.test(
+      lower
+    );
   const isAskingSingleComponentForPc =
     /\b(nâng\s*cấp|lắp\s*vào|gắn\s*vào|thay\s*(?:cpu|chip|vga|card|ram|ssd|nguồn|main|tản)|mua\s*(?:lẻ|riêng|thêm))\b/i.test(
       lower
@@ -186,6 +221,7 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
       /\b(build|lắp\s*pc|lắp\s*máy|dàn\s*pc|dàn\s*máy|bộ\s*pc|bộ\s*máy|cấu\s*hình\s*pc|lên\s*cấu\s*hình|tư\s*vấn\s*cấu\s*hình|cấu\s*hình)\b/i.test(
         lower
       ) ||
+      (!matchedSingleCat && !isComparison && !isAskingSingleComponentForPc && hasBudgetInQuery && hasWorkloadKeyword) ||
       (/\b(?:pc|máy\s*tính)\b/i.test(lower) &&
         !isComparison &&
         !isAskingSingleComponentForPc &&

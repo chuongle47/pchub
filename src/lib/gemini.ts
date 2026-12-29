@@ -269,8 +269,36 @@ export async function askGeminiPCHubAdvisor(
   const searchCatalog = opts.fullCatalogProducts && opts.fullCatalogProducts.length > 0 ? opts.fullCatalogProducts : catalogProducts;
   const compatRules = opts.compatRules || [];
 
+  const localVerifiedSeed =
+    intent.isPcBuild && searchCatalog.length > 0
+      ? getSmartLocalAdvisorReply(message, catalogContext, intent, history, { ...opts, userState })
+      : null;
+
+  const verifiedAnchorSection =
+    localVerifiedSeed?.verifiedBuildProducts &&
+    localVerifiedSeed.verifiedBuildProducts.length >= 4 &&
+    localVerifiedSeed.verifiedCompatReport &&
+    localVerifiedSeed.verifiedCompatReport.errors.length === 0
+      ? `\n\n<VERIFIED_BUILD_REFERENCE>
+Hệ thống check_build đã dựng sẵn 1 cấu hình tương thích 100% (0 lỗi) từ kho PCHub sát ngân sách để bạn tham khảo hoặc tùy biến theo đúng câu hỏi của khách:
+${localVerifiedSeed.verifiedBuildProducts.map((p) => `- [${p.id}] ${slotLabelVi(slotOfProduct(p))}: ${p.name} | ${formatVnd(p.price)} | ${formatSpecsSummary(p)}`).join('\n')}
+TỔNG TIỀN CHÍNH XÁC: ${formatVnd(localVerifiedSeed.verifiedCompatReport.totalPrice)}
+CÔNG SUẤT ƯỚC TÍNH: ~${localVerifiedSeed.verifiedCompatReport.estimatedWattage}W (Khuyến nghị nguồn từ ${localVerifiedSeed.verifiedCompatReport.recommendedPsu}W)
+LƯU Ý: Nếu khách yêu cầu cấu hình PC trọn bộ và bộ tham chiếu trên khớp yêu cầu khách, hãy dùng đúng các ID & giá này, giải thích tự nhiên theo đúng ngữ cảnh & góc nhìn khách đang hỏi, và luôn đính kèm khối \`\`\`pchub-action ở cuối. Nếu khách đang hỏi câu hỏi nối tiếp, hỏi kinh nghiệm, so sánh hoặc sửa một phần, hãy trả lời trực diện đúng ý khách từ <CATALOG> và lịch sử hội thoại.
+</VERIFIED_BUILD_REFERENCE>`
+      : '';
+
   const fullSystemInstruction = `${PCHUB_AI_SYSTEM_PROMPT}${opts.adminCustomPrompt ? `\n\n# GHI CHÚ BỔ SUNG TỪ QUẢN TRỊ VIÊN PCHUB\n${opts.adminCustomPrompt}` : ''
     }
+
+# QUY TẮC BẮT BUỘC KHI TRẢ LỜI TRỰC TIẾP
+- Hiểu trọn vẹn tiếng Việt tự nhiên, không dấu, viết tắt và gõ sai chính tả (ví dụ "chơi game 20 tiệu" = build PC chơi game ngân sách 20 triệu đồng).
+- Ghi nhớ ngữ cảnh toàn bộ cuộc trò chuyện ở lịch sử chat: khách hỏi tiếp, hỏi tắt ("cái đó", "so sánh 2 con trên", "chơi được game gì?", "còn hãng ASUS thì sao?") phải trả lời đúng ngữ cảnh đó.
+- CHỈ dùng sản phẩm, ID và giá bán chính xác từ <CATALOG> hoặc <VERIFIED_BUILD_REFERENCE>. Tuyệt đối không bịa giá hay mã sản phẩm ngoài danh sách.
+- Khi chốt hoặc đề xuất cấu hình PC trọn bộ (từ 4 linh kiện trở lên), BẮT BUỘC đảm bảo cùng Socket (LGA1700 / AM4 / AM5), cùng chuẩn RAM (DDR4 / DDR5), và đặt đúng 1 khối ở cuối câu trả lời:
+\`\`\`pchub-action
+{"type":"add_to_build","ids":["id1","id2",...]}
+\`\`\`
 
 <USER_STATE>
 ${userStateText}
@@ -286,269 +314,110 @@ ${catalogContext || 'Hiện chưa có dữ liệu sản phẩm phù hợp.'}
 
 <COMPAT_REPORT>
 ${compatReportText}
-</COMPAT_REPORT>`;
+</COMPAT_REPORT>${verifiedAnchorSection}`;
 
   if (!apiKey) {
-    return getSmartLocalAdvisorReply(message, catalogContext, intent, history, { ...opts, userState });
+    return localVerifiedSeed || getSmartLocalAdvisorReply(message, catalogContext, intent, history, { ...opts, userState });
   }
 
   const candidateModels = [
     'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite-preview',
     'gemini-flash-lite-latest',
   ];
 
   const baseContents: any[] = [
-    ...history.slice(-8).map((h) => ({
-      role: h.role === 'user' ? 'user' : 'model',
-      parts: [{ text: h.content }],
-    })),
+    ...history
+      .slice(-8)
+      .filter((h) => h && typeof h.content === 'string' && h.content.trim().length > 0)
+      .map((h) => ({
+        role: h.role === 'user' ? 'user' : 'model',
+        parts: [{ text: h.content.slice(0, 1800) }],
+      })),
     { role: 'user', parts: [{ text: message }] },
   ];
 
-  const geminiTools = searchCatalog.length > 0
-    ? [
-      {
-        functionDeclarations: [
-          {
-            name: 'search_products',
-            description:
-              'Tìm sản phẩm đang có trong kho PCHub theo danh mục, hãng, khoảng giá hoặc từ khóa khi <CATALOG> chưa có món khách cần.',
-            parameters: {
-              type: 'OBJECT',
-              properties: {
-                category: {
-                  type: 'STRING',
-                  description: 'Danh mục linh kiện (cpu, mainboard, ram, gpu, storage, psu, case, cooling, monitor).',
-                },
-                brand: {
-                  type: 'STRING',
-                  description: 'Tên hãng tùy chọn (vd: ASUS, MSI, Intel, AMD, Gigabyte, Corsair...).',
-                },
-                minPrice: { type: 'NUMBER', description: 'Giá tối thiểu (VND).' },
-                maxPrice: { type: 'NUMBER', description: 'Giá tối đa (VND).' },
-                keyword: { type: 'STRING', description: 'Từ khóa tìm trong tên sản phẩm hoặc thông số.' },
-              },
-              required: ['category'],
-            },
-          },
-          {
-            name: 'check_build',
-            description:
-              'Kiểm tra tính tương thích phần cứng, công suất nguồn và tổng tiền chính xác cho danh sách ID sản phẩm trước khi chốt cấu hình.',
-            parameters: {
-              type: 'OBJECT',
-              properties: {
-                ids: {
-                  type: 'ARRAY',
-                  items: { type: 'STRING' },
-                  description: 'Danh sách id sản phẩm lấy từ <CATALOG> hoặc từ search_products.',
-                },
-              },
-              required: ['ids'],
-            },
-          },
-          {
-            name: 'get_product',
-            description: 'Lấy chi tiết thông số kỹ thuật, giá, khuyến mãi, tồn kho, bảo hành của một sản phẩm theo id.',
-            parameters: {
-              type: 'OBJECT',
-              properties: {
-                id: { type: 'STRING', description: 'ID sản phẩm cần xem chi tiết.' },
-              },
-              required: ['id'],
-            },
-          },
-        ],
-      },
-    ]
-    : undefined;
-
-  const overallDeadline = Date.now() + 12000;
+  const overallDeadline = Date.now() + 15000;
 
   for (const model of candidateModels) {
-    if (Date.now() >= overallDeadline) break;
+    const remainingMs = overallDeadline - Date.now();
+    if (remainingMs < 2000) break;
     try {
-      const contents = [...baseContents];
-      let verifiedBuildProducts: CatalogProduct[] | undefined;
-      let verifiedCompatReport: CheckBuildReport | undefined;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: fullSystemInstruction }] },
+          contents: baseContents,
+          generationConfig: {
+            temperature: 0.35,
+            maxOutputTokens: 2200,
+          },
+        }),
+        signal: AbortSignal.timeout(Math.min(8500, remainingMs)),
+      });
 
-      for (let round = 0; round < 3; round++) {
-        const remainingMs = overallDeadline - Date.now();
-        if (remainingMs < 1500) break;
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: fullSystemInstruction }] },
-            contents,
-            ...(geminiTools ? { tools: geminiTools } : {}),
-            generationConfig: {
-              temperature: 0.35,
-              maxOutputTokens: 2800,
-            },
-          }),
-          signal: AbortSignal.timeout(Math.min(7500, remainingMs)),
-        });
+      if (!response.ok) {
+        continue;
+      }
 
-        if (!response.ok) {
-          break;
-        }
+      const data = await response.json();
+      const candidate = data?.candidates?.[0];
+      const parts: any[] = candidate?.content?.parts || [];
+      const replyText = parts
+        .filter((p) => typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('\n')
+        .trim();
 
-        const data = await response.json();
-        const candidate = data?.candidates?.[0];
-        const parts: any[] = candidate?.content?.parts || [];
-        const fnCallParts = parts.filter((p) => p.functionCall);
+      if (replyText.length > 0) {
+        let verifiedBuildProducts: CatalogProduct[] | undefined;
+        let verifiedCompatReport: CheckBuildReport | undefined;
 
-        if (fnCallParts.length > 0) {
-          contents.push({
-            role: 'model',
-            parts: fnCallParts.map((p) => ({ functionCall: p.functionCall })),
-          });
+        const parsedActionIds = parsePchubActionIds(replyText);
+        if (parsedActionIds.length > 0) {
+          const matchedFromAction = parsedActionIds
+            .map((reqId) =>
+              searchCatalog.find(
+                (p) =>
+                  String(p.id) === reqId ||
+                  String(p.slug) === reqId ||
+                  p.name.toLowerCase() === reqId.toLowerCase()
+              )
+            )
+            .filter(Boolean) as CatalogProduct[];
 
-          const fnResponses: any[] = [];
-          for (const fnPart of fnCallParts) {
-            const fnName = fnPart.functionCall?.name;
-            const args = fnPart.functionCall?.args || {};
-
-            if (fnName === 'check_build') {
-              const rawIds = Array.isArray(args.ids) ? args.ids : Array.isArray(args.product_ids) ? args.product_ids : [];
-              const requestedIds = rawIds.map((x: any) => String(x));
-              const matched = requestedIds
-                .map((reqId: string) =>
-                  searchCatalog.find(
-                    (p) =>
-                      String(p.id) === reqId ||
-                      String(p.slug) === reqId ||
-                      p.name.toLowerCase() === reqId.toLowerCase()
-                  )
-                )
-                .filter(Boolean) as CatalogProduct[];
-
-              const report = checkBuild(matched, compatRules);
-              const formatted = formatReport(report);
-              verifiedBuildProducts = matched;
-              verifiedCompatReport = report;
-
-              fnResponses.push({
-                functionResponse: {
-                  name: 'check_build',
-                  response: {
-                    report_text: formatted,
-                    has_errors: report.errors.length > 0,
-                    total_price: report.totalPrice,
-                    estimated_wattage: report.estimatedWattage,
-                    recommended_psu: report.recommendedPsu,
-                  },
-                },
-              });
-            } else if (fnName === 'search_products') {
-              const catQ = String(args.category || '').toLowerCase();
-              const brandQ = String(args.brand || '').toLowerCase();
-              const kwQ = String(args.keyword || '').toLowerCase();
-              const minP = Number(args.minPrice || 0);
-              const maxP = Number(args.maxPrice || 0);
-
-              const found = searchCatalog
-                .filter((p) => {
-                  if (p.stock !== undefined && Number(p.stock) <= 0) return false;
-                  const s = slotOfProduct(p);
-                  const catTxt = `${s} ${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase();
-                  if (catQ && !catTxt.includes(catQ) && s !== catQ) return false;
-                  if (brandQ && !(p.brand_name || '').toLowerCase().includes(brandQ) && !p.name.toLowerCase().includes(brandQ)) {
-                    return false;
-                  }
-                  if (kwQ && !`${p.name} ${JSON.stringify(p.specs || {})}`.toLowerCase().includes(kwQ)) return false;
-                  if (minP > 0 && p.price < minP) return false;
-                  if (maxP > 0 && p.price > maxP) return false;
-                  return true;
-                })
-                .sort((a, b) => a.price - b.price)
-                .slice(0, 12);
-
-              fnResponses.push({
-                functionResponse: {
-                  name: 'search_products',
-                  response: {
-                    count: found.length,
-                    products: found.map((p) => ({
-                      id: p.id,
-                      name: p.name,
-                      brand: p.brand_name,
-                      price: p.price,
-                      stock: p.stock ?? 10,
-                      specs: p.specs || {},
-                    })),
-                  },
-                },
-              });
-            } else if (fnName === 'get_product') {
-              const targetId = String(args.id || '');
-              const p = searchCatalog.find((x) => String(x.id) === targetId || String(x.slug) === targetId);
-              fnResponses.push({
-                functionResponse: {
-                  name: 'get_product',
-                  response: p
-                    ? {
-                      found: true,
-                      product: {
-                        id: p.id,
-                        name: p.name,
-                        brand: p.brand_name,
-                        category: p.category_name,
-                        price: p.price,
-                        original_price: p.original_price || p.price,
-                        stock: p.stock ?? 10,
-                        warranty_months: p.warranty_months ?? 36,
-                        specs: p.specs || {},
-                      },
-                    }
-                    : { found: false },
-                },
-              });
+          if (matchedFromAction.length > 0) {
+            const checked = checkBuild(matchedFromAction, compatRules);
+            if (checked.errors.length > 0 && localVerifiedSeed?.verifiedCompatReport?.errors.length === 0) {
+              // Safety net: never deliver an incompatible build if deterministic verified build has 0 errors
+              return localVerifiedSeed;
             }
+            verifiedBuildProducts = matchedFromAction;
+            verifiedCompatReport = checked;
           }
-
-          contents.push({
-            role: 'function',
-            parts: fnResponses,
-          });
-          continue;
         }
 
-        const replyText = parts
-          .filter((p) => typeof p.text === 'string')
-          .map((p) => p.text)
-          .join('\n')
-          .trim();
-
-        if (replyText.length > 0) {
-          const parsedActionIds = parsePchubActionIds(replyText);
-          if (parsedActionIds.length > 0) {
-            const matchedFromAction = parsedActionIds
-              .map((reqId) => searchCatalog.find((p) => String(p.id) === reqId))
-              .filter(Boolean) as CatalogProduct[];
-            if (matchedFromAction.length > 0) {
-              verifiedBuildProducts = matchedFromAction;
-              verifiedCompatReport = checkBuild(matchedFromAction, compatRules);
-            }
-          }
-          return {
-            text: replyText,
-            modelUsed: model,
-            verifiedBuildProducts,
-            verifiedCompatReport,
-            actionIds: parsedActionIds.length > 0 ? parsedActionIds : verifiedBuildProducts?.map((p) => String(p.id)),
-          };
-        }
-        break;
+        return {
+          text: replyText,
+          modelUsed: model,
+          verifiedBuildProducts,
+          verifiedCompatReport,
+          actionIds:
+            verifiedBuildProducts && verifiedBuildProducts.length > 0
+              ? verifiedBuildProducts.map((p) => String(p.id))
+              : parsedActionIds.length > 0
+              ? parsedActionIds
+              : undefined,
+        };
       }
     } catch {
-      // Fall through to next model
+      // Try next fast flash-lite model
     }
   }
 
-  return getSmartLocalAdvisorReply(message, catalogContext, intent, history, { ...opts, userState });
+  return localVerifiedSeed || getSmartLocalAdvisorReply(message, catalogContext, intent, history, { ...opts, userState });
 }
 
 function slotLabelVi(slot: string): string {
@@ -1960,6 +1829,7 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
 
   const candidateModels = [
     'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite-preview',
     'gemini-flash-lite-latest',
   ];
 

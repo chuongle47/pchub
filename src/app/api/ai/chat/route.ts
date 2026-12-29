@@ -230,16 +230,15 @@ function selectRepresentativeCatalog(
       }
 
       const pool = [...slotPool].sort((a, b) => Math.abs(a.price - target) - Math.abs(b.price - target));
-      const budgetWindow = pool.slice(0, 12);
+      const budgetWindow = pool.slice(0, 7);
 
       // Also include a few lower and higher price anchors in that slot for flexibility
       const byPriceAsc = [...slotPool].sort((a, b) => a.price - b.price);
-      const step = Math.max(1, Math.floor(byPriceAsc.length / 4));
+      const step = Math.max(1, Math.floor(byPriceAsc.length / 3));
       const anchors = [
         byPriceAsc[0],
         byPriceAsc[step],
         byPriceAsc[Math.min(byPriceAsc.length - 1, step * 2)],
-        byPriceAsc[Math.min(byPriceAsc.length - 1, step * 3)],
       ].filter(Boolean);
 
       for (const item of [...budgetWindow, ...anchors]) {
@@ -515,7 +514,7 @@ export async function POST(request: NextRequest) {
       compatibleCatalog,
       intent,
       message.trim(),
-      135,
+      72,
       Array.isArray(history) ? history : []
     );
     const catalogContext = formatCatalogForPrompt(promptCatalogProducts);

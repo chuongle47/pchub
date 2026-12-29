@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -71,15 +71,36 @@ export function ProductDataTable({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
+  // Sync local filter states whenever URL searchParams change
+  useEffect(() => {
+    setSearchTerm(searchParams.get('q') || '');
+    setSelectedCat(searchParams.get('cat') || '');
+    setSelectedBrand(searchParams.get('brand') || '');
+    setSelectedStock(searchParams.get('stock') || '');
+    setIsSaleOnly(searchParams.get('sale') === 'true');
+  }, [searchParams]);
+
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  const applyFilters = () => {
+  const applyFilters = (overrides?: {
+    q?: string;
+    cat?: string;
+    brand?: string;
+    stock?: string;
+    sale?: boolean;
+  }) => {
+    const nextQ = overrides?.q !== undefined ? overrides.q : searchTerm;
+    const nextCat = overrides?.cat !== undefined ? overrides.cat : selectedCat;
+    const nextBrand = overrides?.brand !== undefined ? overrides.brand : selectedBrand;
+    const nextStock = overrides?.stock !== undefined ? overrides.stock : selectedStock;
+    const nextSale = overrides?.sale !== undefined ? overrides.sale : isSaleOnly;
+
     const params = new URLSearchParams();
-    if (searchTerm.trim()) params.set('q', searchTerm.trim());
-    if (selectedCat) params.set('cat', selectedCat);
-    if (selectedBrand) params.set('brand', selectedBrand);
-    if (selectedStock) params.set('stock', selectedStock);
-    if (isSaleOnly) params.set('sale', 'true');
+    if (nextQ.trim()) params.set('q', nextQ.trim());
+    if (nextCat) params.set('cat', nextCat);
+    if (nextBrand) params.set('brand', nextBrand);
+    if (nextStock) params.set('stock', nextStock);
+    if (nextSale) params.set('sale', 'true');
     params.set('page', '1');
 
     startTransition(() => {
@@ -256,7 +277,11 @@ export function ProductDataTable({
           <div>
             <select
               value={selectedCat}
-              onChange={(e) => setSelectedCat(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedCat(val);
+                applyFilters({ cat: val });
+              }}
               className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
             >
               <option value="">Tất cả danh mục</option>
@@ -272,7 +297,11 @@ export function ProductDataTable({
           <div>
             <select
               value={selectedBrand}
-              onChange={(e) => setSelectedBrand(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedBrand(val);
+                applyFilters({ brand: val });
+              }}
               className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
             >
               <option value="">Tất cả hãng</option>
@@ -288,7 +317,11 @@ export function ProductDataTable({
           <div>
             <select
               value={selectedStock}
-              onChange={(e) => setSelectedStock(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedStock(val);
+                applyFilters({ stock: val });
+              }}
               className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
             >
               <option value="">Tất cả tồn kho</option>
@@ -305,7 +338,11 @@ export function ProductDataTable({
             <input
               type="checkbox"
               checked={isSaleOnly}
-              onChange={(e) => setIsSaleOnly(e.target.checked)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsSaleOnly(checked);
+                applyFilters({ sale: checked });
+              }}
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
             />
             <span>Chỉ hiện sản phẩm đang Sale</span>
@@ -324,7 +361,7 @@ export function ProductDataTable({
 
             <button
               type="button"
-              onClick={applyFilters}
+              onClick={() => applyFilters()}
               disabled={isPending}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-all cursor-pointer shadow-sm"
             >
