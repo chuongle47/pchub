@@ -712,28 +712,29 @@ export function PromotionHubView({
             onClick={() => setActiveModalPromo(null)}
           >
             <div
-              className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden animate-in zoom-in-95 duration-150 max-h-[88vh] flex flex-col"
+              style={{ maxWidth: '920px', width: '92vw' }}
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Banner Image */}
-              <div style={{ height: '200px' }} className="relative w-full bg-slate-900 shrink-0">
+              <div style={{ height: 'clamp(230px, 36vh, 340px)' }} className="relative w-full bg-slate-900 shrink-0">
                 <img
                   src={activeModalPromo.image}
                   alt={activeModalPromo.title}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/25 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20 pointer-events-none" />
                 <button
                   onClick={() => setActiveModalPromo(null)}
-                  style={{ top: '14px', right: '14px', padding: '8px' }}
+                  style={{ top: '16px', right: '16px', padding: '9px' }}
                   className="absolute rounded-lg bg-black/65 hover:bg-black text-white transition-colors cursor-pointer"
                   aria-label="Đóng"
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div style={{ bottom: '14px', left: '20px' }} className="absolute">
+                <div style={{ bottom: '16px', left: '28px' }} className="absolute">
                   <span
-                    style={{ padding: '4px 12px', fontSize: '12px', fontWeight: 700 }}
+                    style={{ padding: '5px 14px', fontSize: '12.5px', fontWeight: 700 }}
                     className="rounded-md bg-rose-600 text-white shadow-md"
                   >
                     {activeModalPromo.discountText}
@@ -742,10 +743,10 @@ export function PromotionHubView({
               </div>
 
               {/* Modal Body */}
-              <div style={{ padding: '20px 24px' }} className="overflow-y-auto space-y-4">
+              <div style={{ padding: '24px 32px' }} className="overflow-y-auto space-y-5">
                 <div>
                   <h3
-                    style={{ fontSize: '18px', fontWeight: 700, lineHeight: 1.35 }}
+                    style={{ fontSize: '21px', fontWeight: 700, lineHeight: 1.35 }}
                     className="text-slate-900"
                   >
                     {activeModalPromo.title}
