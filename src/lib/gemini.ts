@@ -85,6 +85,8 @@ export interface AdvisorContextOptions {
   userState?: UserStateSummary;
   catalogProducts?: CatalogProduct[];
   fullCatalogProducts?: CatalogProduct[];
+  allStoreProducts?: CatalogProduct[];
+  totalSystemProducts?: number;
   compatRules?: CompatRuleRow[];
   adminCustomPrompt?: string;
   initialCompatReport?: CheckBuildReport;
@@ -283,7 +285,65 @@ export async function askGeminiPCHubAdvisor(
   const userStateText = opts.userStateText || userState.text;
   const catalogProducts = opts.catalogProducts || [];
   const searchCatalog = opts.fullCatalogProducts && opts.fullCatalogProducts.length > 0 ? opts.fullCatalogProducts : catalogProducts;
+  const fullStoreProducts =
+    opts.allStoreProducts && opts.allStoreProducts.length > 0 ? opts.allStoreProducts : searchCatalog;
   const compatRules = opts.compatRules || [];
+
+  const storeInventoryStatsText = (() => {
+    if (fullStoreProducts.length === 0) return 'Chưa có dữ liệu thống kê kho.';
+    const inStockAll = fullStoreProducts.filter((p) => p.stock === undefined || Number(p.stock) > 0);
+    const outOfStockAll = fullStoreProducts.length - inStockAll.length;
+    const allBrands = new Set<string>();
+    const byCat = new Map<string, { total: number; inStock: number; brands: Map<string, number>; minPrice: number; maxPrice: number }>();
+
+    for (const p of fullStoreProducts) {
+      const catName = p.category_name || slotLabelVi(slotOfProduct(p));
+      const brand = (p.brand_name || '').trim();
+      const isValidBrand = Boolean(brand && brand.toLowerCase() !== 'chính hãng' && brand.toLowerCase() !== 'khác');
+      if (isValidBrand) allBrands.add(brand);
+
+      if (!byCat.has(catName)) {
+        byCat.set(catName, { total: 0, inStock: 0, brands: new Map(), minPrice: Infinity, maxPrice: 0 });
+      }
+      const stat = byCat.get(catName)!;
+      stat.total += 1;
+      if (p.stock === undefined || Number(p.stock) > 0) stat.inStock += 1;
+      if (isValidBrand) stat.brands.set(brand, (stat.brands.get(brand) || 0) + 1);
+      if (p.price > 0) {
+        if (p.price < stat.minPrice) stat.minPrice = p.price;
+        if (p.price > stat.maxPrice) stat.maxPrice = p.price;
+      }
+    }
+
+    const totalSystem =
+      typeof opts.totalSystemProducts === 'number' && opts.totalSystemProducts >= fullStoreProducts.length
+        ? opts.totalSystemProducts
+        : fullStoreProducts.length;
+    const hiddenCount = Math.max(0, totalSystem - fullStoreProducts.length);
+
+    const catLines = Array.from(byCat.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .map(([catName, st]) => {
+        const brandList = Array.from(st.brands.entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([b, c]) => `${b} (${c})`)
+          .join(', ');
+        const priceRange =
+          st.minPrice < Infinity && st.maxPrice > 0
+            ? ` | giá ${formatVnd(st.minPrice)} – ${formatVnd(st.maxPrice)}`
+            : '';
+        return `- ${catName}: ${st.total} sản phẩm (còn hàng: ${st.inStock}) | ${st.brands.size} hãng${brandList ? `: ${brandList}` : ''}${priceRange}`;
+      });
+
+    return [
+      `TỔNG TOÀN BỘ KHO HÀNG PCHUB (SỐ LIỆU THẬT TỪ CƠ SỞ DỮ LIỆU):`,
+      `- Tổng sản phẩm trong hệ thống: ${totalSystem} sản phẩm (đang mở bán: ${fullStoreProducts.length}, còn hàng: ${inStockAll.length}${outOfStockAll > 0 ? `, tạm hết hàng: ${outOfStockAll}` : ''}${hiddenCount > 0 ? `, đang ẩn/nháp: ${hiddenCount}` : ''}).`,
+      `- Tổng số danh mục: ${byCat.size} danh mục | Tổng số thương hiệu: ${allBrands.size} hãng.`,
+      `- Chi tiết theo từng danh mục:`,
+      ...catLines,
+      `(Lưu ý: khối <CATALOG> bên dưới chỉ trích lọc tối đa ${catalogProducts.length} sản phẩm tiêu biểu để tối ưu độ dài prompt. Khi khách hỏi tổng số sản phẩm, số lượng mỗi danh mục hoặc số lượng hãng, BẮT BUỘC trả lời bằng số liệu thật ở trên.)`,
+    ].join('\n');
+  })();
 
   const localVerifiedSeed =
     intent.isPcBuild && searchCatalog.length > 0
@@ -311,6 +371,7 @@ LƯU Ý: Nếu khách yêu cầu cấu hình PC trọn bộ và bộ tham chiế
 - Hiểu trọn vẹn tiếng Việt tự nhiên, không dấu, viết tắt và gõ sai chính tả (ví dụ "chơi game 20 tiệu" = build PC chơi game ngân sách 20 triệu đồng).
 - Ghi nhớ ngữ cảnh toàn bộ cuộc trò chuyện ở lịch sử chat: khách hỏi tiếp, hỏi tắt ("cái đó", "so sánh 2 con trên", "chơi được game gì?", "còn hãng ASUS thì sao?") phải trả lời đúng ngữ cảnh đó.
 - CHỈ dùng sản phẩm, ID và giá bán chính xác từ <CATALOG> hoặc <VERIFIED_BUILD_REFERENCE>. Tuyệt đối không bịa giá hay mã sản phẩm ngoài danh sách.
+- KHI KHÁCH HỎI TỔNG SỐ SẢN PHẨM, SỐ LƯỢNG THEO DANH MỤC HOẶC CÓ BAO NHIÊU HÃNG ĐANG BÁN TẠI PCHUB: BẮT BUỘC dùng số liệu chính xác từ <STORE_INVENTORY_STATS>, tuyệt đối KHÔNG đếm số dòng trong <CATALOG> (vì <CATALOG> chỉ là danh sách rút gọn đã lọc).
 - Khi chốt hoặc đề xuất cấu hình PC trọn bộ (từ 4 linh kiện trở lên), BẮT BUỘC đảm bảo cùng Socket (LGA1700 / AM4 / AM5), cùng chuẩn RAM (DDR4 / DDR5), và đặt đúng 1 khối ở cuối câu trả lời:
 \`\`\`pchub-action
 {"type":"add_to_build","ids":["id1","id2",...]}
@@ -319,6 +380,10 @@ LƯU Ý: Nếu khách yêu cầu cấu hình PC trọn bộ và bộ tham chiế
 <USER_STATE>
 ${userStateText}
 </USER_STATE>
+
+<STORE_INVENTORY_STATS>
+${storeInventoryStatsText}
+</STORE_INVENTORY_STATS>
 
 <CURRENT_BUILD>
 ${currentBuildText}
@@ -1320,7 +1385,7 @@ function getSmartLocalAdvisorReply(
   const isInventoryCountOrSummaryQuery =
     !intent.isComparison &&
     !intent.isPcBuild &&
-    /(có\s*bao\s*nhiêu\s*(?:sản\s*phẩm|mẫu|loại|danh\s*mục|linh\s*kiện|cpu|chip|vga|gpu|card|ram|ssd|main|nguồn|case|tản|màn\s*hình)|shop\s*(?:có|bán)\s*(?:những\s*)?(?:gì|loại\s*nào|danh\s*mục\s*nào)|có\s*(?:những\s*)?danh\s*mục\s*nào|(?:mẫu|con|cái|linh\s*kiện|cpu|chip|vga|card|ram|ssd|main|nguồn|case)\s*nào\s*(?:rẻ\s*nhất|đắt\s*nhất|mắc\s*nhất|cao\s*cấp\s*nhất|thấp\s*nhất))/i.test(
+    /(tổng\s*(?:số\s*)?(?:sản\s*phẩm|linh\s*kiện|mẫu|hàng)|có\s*bao\s*nhiêu\s*(?:sản\s*phẩm|mẫu|loại|danh\s*mục|linh\s*kiện|cpu|chip|vga|gpu|card|ram|ssd|main|nguồn|case|tản|màn\s*hình)|shop\s*(?:có|bán)\s*(?:những\s*)?(?:gì|loại\s*nào|danh\s*mục\s*nào)|có\s*(?:những\s*)?danh\s*mục\s*nào|(?:mẫu|con|cái|linh\s*kiện|cpu|chip|vga|card|ram|ssd|main|nguồn|case)\s*nào\s*(?:rẻ\s*nhất|đắt\s*nhất|mắc\s*nhất|cao\s*cấp\s*nhất|thấp\s*nhất))/i.test(
       lowerMsg
     );
 
@@ -1372,8 +1437,10 @@ function getSmartLocalAdvisorReply(
         };
       }
     } else {
+      const storeAll = opts?.allStoreProducts && opts.allStoreProducts.length > 0 ? opts.allStoreProducts : inStockCatalog;
+      const storeInStock = storeAll.filter((p) => p.stock === undefined || Number(p.stock) > 0);
       const byCat = new Map<string, number>();
-      for (const p of inStockCatalog) {
+      for (const p of storeInStock) {
         const label = p.category_name || slotLabelVi(slotOfProduct(p));
         byCat.set(label, (byCat.get(label) || 0) + 1);
       }
@@ -1382,9 +1449,14 @@ function getSmartLocalAdvisorReply(
         .map(([name, cnt]) => `- **${name}**: ${cnt} sản phẩm còn hàng`)
         .join('\n');
 
+      const totalSys =
+        typeof opts?.totalSystemProducts === 'number' && opts.totalSystemProducts > storeInStock.length
+          ? ` *(tổng ${opts.totalSystemProducts} linh kiện trong hệ thống)*`
+          : '';
+
       return {
         text:
-          `Hiện tại **PCHub** đang kinh doanh tổng cộng **${inStockCatalog.length} sản phẩm** còn hàng thuộc **${byCat.size} danh mục**:\n\n` +
+          `Hiện tại **PCHub** đang mở bán **${storeInStock.length} sản phẩm** còn hàng${totalSys} thuộc **${byCat.size} danh mục**:\n\n` +
           `${catLines}\n\n` +
           `Bạn đang muốn tìm linh kiện ở danh mục nào hoặc build trọn bộ PC theo ngân sách bao nhiêu để mình tư vấn ngay nhé?`,
         modelUsed: 'local-rule-advisor',

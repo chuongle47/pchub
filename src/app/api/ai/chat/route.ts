@@ -482,8 +482,15 @@ export async function POST(request: NextRequest) {
       isSingleComponentQuery: finalIsPcBuild ? false : currentIntent.isSingleComponentQuery,
     };
 
-    // 3. Load ALL active products across all price tiers from Supabase
-    const allProducts = await loadFullCatalog(admin);
+    // 3. Load ALL active products across all price tiers from Supabase (+ exact system count)
+    const [allProducts, totalCountRes] = await Promise.all([
+      loadFullCatalog(admin),
+      admin.from('products').select('id', { count: 'exact', head: true }),
+    ]);
+    const totalSystemProducts =
+      typeof totalCountRes.count === 'number' && totalCountRes.count >= allProducts.length
+        ? totalCountRes.count
+        : allProducts.length;
 
     const byId = new Map<string, CatalogProduct>();
     const bySlug = new Map<string, CatalogProduct>();
@@ -540,6 +547,8 @@ export async function POST(request: NextRequest) {
       userState,
       catalogProducts: promptCatalogProducts,
       fullCatalogProducts: compatibleCatalog,
+      allStoreProducts: allProducts,
+      totalSystemProducts,
       compatRules,
       adminCustomPrompt,
       initialCompatReport,
