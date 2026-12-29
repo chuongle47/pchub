@@ -192,13 +192,13 @@ const INITIAL_MESSAGE: Message = {
 };
 
 const QUICK_QUESTIONS = [
-  '🎮 Build PC Gaming 20 triệu',
-  '🎨 PC Đồ họa 3D / Blender 35 triệu',
-  '🎬 PC Dựng phim Premiere 25 triệu',
-  '🤖 PC chạy AI Local tầm 40 triệu',
-  '🔍 Kiểm tra cấu hình Build PC hiện tại',
-  '⚡ So sánh VGA tầm 8 - 10 triệu tại PCHub',
-  '💼 PC Văn phòng êm ái 10 triệu',
+  'Build PC Gaming 20 triệu',
+  'PC Đồ họa 3D / Blender 35 triệu',
+  'PC Dựng phim Premiere 25 triệu',
+  'PC chạy AI Local tầm 40 triệu',
+  'Kiểm tra cấu hình Build PC hiện tại',
+  'So sánh VGA tầm 8 - 10 triệu tại PCHub',
+  'PC Văn phòng êm ái 10 triệu',
 ];
 
 function escapeHtml(str: string): string {
@@ -884,7 +884,7 @@ export default function AIChatWidget() {
                       {message.products && message.products.length > 0 && (
                         <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           <div style={{ fontSize: '12px', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                            🛒 Linh kiện trong kho PCHub:
+                            Linh kiện trong kho PCHub:
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '10px' }}>
                             {message.products.map((prod) => (
@@ -983,8 +983,7 @@ export default function AIChatWidget() {
                                 gap: '6px',
                               }}
                             >
-                              <Sparkles size={15} />
-                              <span>⚡ Áp Dụng Cấu Hình Này Vào PC Builder →</span>
+                              <span>Áp Dụng Cấu Hình Này Vào PC Builder →</span>
                             </button>
                           </div>
                         )}
@@ -1008,7 +1007,7 @@ export default function AIChatWidget() {
                   <button
                     key={question}
                     type="button"
-                    onClick={() => sendMessage(question.replace(/^[\s\S]*?\s/, ''))}
+                    onClick={() => sendMessage(question)}
                     disabled={loading}
                     style={{
                       whiteSpace: 'nowrap',

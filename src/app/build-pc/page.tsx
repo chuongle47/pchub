@@ -333,7 +333,7 @@ export default function BuildPcPage() {
       const title = preset.title || 'Cấu hình đề xuất';
       const budget = preset.budgetLabel ? ` (${preset.budgetLabel})` : '';
       const coreCount = Object.keys(reconciledMap).filter(k => CORE_PC_SLOTS.has(k) && reconciledMap[k]).length;
-      setNotice(`🎉 Đã nạp thành công ${coreCount > 0 ? `${coreCount} linh kiện` : 'toàn bộ'} cấu hình "${title}"${budget} vào PC Builder!`);
+      setNotice(`Đã nạp thành công ${coreCount > 0 ? `${coreCount} linh kiện` : 'toàn bộ'} cấu hình "${title}"${budget} vào PC Builder!`);
       setTimeout(() => setNotice(null), 5000);
     };
 
@@ -374,7 +374,7 @@ export default function BuildPcPage() {
             return s;
           }));
           const targetSlotName = targetSlot === 'monitor' ? 'Màn Hình Gaming' : targetSlot.toUpperCase();
-          setNotice(`🎉 Đã thêm thành công "${pendingProd.name}" vào mục ${targetSlotName}!`);
+          setNotice(`Đã thêm thành công "${pendingProd.name}" vào mục ${targetSlotName}!`);
           setTimeout(() => setNotice(null), 5000);
         }
       }
@@ -606,7 +606,7 @@ export default function BuildPcPage() {
       setComponents(prev => prev.map(s => s.key === targetSlotKey ? { ...s, selected: newComponent, quantity: 1 } : s));
 
       const slotTitle = components.find(s => s.key === targetSlotKey)?.category || 'linh kiện';
-      setNotice(`🤖 AI Auto-Match: Đã chọn ${selectedProduct.name} cho ô ${slotTitle}`);
+      setNotice(`AI Auto-Match: Đã chọn ${selectedProduct.name} cho ô ${slotTitle}`);
       setTimeout(() => setNotice(null), 3500);
     } else {
       setActiveModalSlotKey(targetSlotKey);
@@ -931,10 +931,10 @@ export default function BuildPcPage() {
     if (ok) {
       setShowImportCodeModal(false);
       setImportCodeInput('');
-      setNotice('✅ Đã nhập cấu hình từ mã thành công!');
+      setNotice('Đã nhập cấu hình từ mã thành công!');
       setTimeout(() => setNotice(null), 3000);
     } else {
-      setNotice('❌ Mã cấu hình không hợp lệ hoặc bị lỗi. Vui lòng kiểm tra lại!');
+      setNotice('Mã cấu hình không hợp lệ hoặc bị lỗi. Vui lòng kiểm tra lại!');
       setTimeout(() => setNotice(null), 3000);
     }
   };
@@ -1093,7 +1093,7 @@ export default function BuildPcPage() {
   let socketMessage = 'Socket CPU & Bo mạch chủ tương thích 100%';
   if (cpuSelected && mainboardSelected && cpuSocket && mbSocket && cpuSocket !== mbSocket) {
     isSocketCompatible = false;
-    socketMessage = `⚠️ Không tương thích: CPU socket ${cpuSocket} không gắn được trên Mainboard socket ${mbSocket}!`;
+    socketMessage = `Không tương thích: CPU socket ${cpuSocket} không gắn được trên Mainboard socket ${mbSocket}!`;
   } else if (cpuSocket && mbSocket) {
     socketMessage = `Socket CPU (${cpuSocket}) & Mainboard (${mbSocket}) tương thích 100%`;
   }
@@ -1109,7 +1109,7 @@ export default function BuildPcPage() {
   let ramMessage = 'Bo mạch chủ hỗ trợ chuẩn bus RAM tốc độ cao mượt mà';
   if (mainboardSelected && ramSelected && mbDdr && ramDdr && mbDdr !== ramDdr) {
     isRamCompatible = false;
-    ramMessage = `⚠️ Không tương thích: Mainboard dùng ${mbDdr}, không gắn được RAM ${ramDdr}!`;
+    ramMessage = `Không tương thích: Mainboard dùng ${mbDdr}, không gắn được RAM ${ramDdr}!`;
   } else if (mbDdr && ramDdr) {
     ramMessage = `Bo mạch chủ hỗ trợ chuẩn RAM ${ramDdr} đồng bộ 100%`;
   }
@@ -1391,7 +1391,7 @@ export default function BuildPcPage() {
                   </div>
                   {slot.key === 'ram' && mbSelectedObj && (
                     <div style={{ marginTop: '4px', fontSize: '11.5px', color: '#2563eb', fontWeight: 700 }}>
-                      💡 Bo mạch chủ {mbSelectedObj.name} hỗ trợ tối đa {mbRamSlots} khe RAM ({mbMaxRamCapacity}GB Max). Khuyên dùng 2 thanh để bật Dual Channel!
+                      Bo mạch chủ {mbSelectedObj.name} hỗ trợ tối đa {mbRamSlots} khe RAM ({mbMaxRamCapacity}GB Max). Khuyên dùng 2 thanh để bật Dual Channel!
                     </div>
                   )}
                   {slotAiSuggestion && slot.key !== 'ram' && (
@@ -1568,7 +1568,7 @@ export default function BuildPcPage() {
                 fontSize: '12.5px',
               }}>
                 <div style={{ color: '#1e40af', flex: 1, minWidth: '240px', lineHeight: '1.45' }}>
-                  <strong>💡 Gợi ý Kênh Đôi (Dual-Channel):</strong> Bạn đang chọn <strong>1 thanh RAM</strong> (Single Channel).
+                  <strong>Gợi ý Kênh Đôi (Dual-Channel):</strong> Bạn đang chọn <strong>1 thanh RAM</strong> (Single Channel).
                   {mbSelectedObj ? ` Bo mạch chủ ${mbSelectedObj.name} có ${mbRamSlots} khe RAM (Hỗ trợ tối đa ${mbMaxRamCapacity}GB RAM).` : ''} Hãy tăng số lượng lên <strong>2 thanh</strong> (cắm khe 2 và 4) để nhân đôi băng thông truyền tải (+35% FPS game)!
                 </div>
                 <button
@@ -1587,7 +1587,7 @@ export default function BuildPcPage() {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  ⚡ Đổi sang 2 thanh RAM (Dual-Channel)
+                  Đổi sang 2 thanh RAM (Dual-Channel)
                 </button>
               </div>
             ) : slot.quantity === 2 ? (
@@ -1602,7 +1602,7 @@ export default function BuildPcPage() {
                 alignItems: 'center',
                 gap: '8px',
               }}>
-                <span style={{ fontWeight: 800 }}>✅ Cấu Hình 2 Thanh RAM Chuẩn Dual-Channel:</span>
+                <span style={{ fontWeight: 800 }}>Cấu Hình 2 Thanh RAM Chuẩn Dual-Channel:</span>
                 Tối ưu 100% băng thông bộ nhớ. {mbSelectedObj ? `Bo mạch chủ hỗ trợ ${mbRamSlots} khe RAM (Max ${mbMaxRamCapacity}GB), còn trống ${mbRamSlots - 2} khe cắm nâng cấp sau này.` : 'Dàn máy đạt hiệu năng đọc/ghi RAM lý tưởng!'}
               </div>
             ) : slot.quantity === 4 ? (
@@ -1614,7 +1614,7 @@ export default function BuildPcPage() {
                 fontSize: '12.5px',
                 color: '#92400e',
               }}>
-                <span style={{ fontWeight: 800 }}>⚠️ Lưu Ý Cắm 4 Khe RAM:</span> Đã dùng kín {mbRamSlots}/{mbRamSlots} khe RAM {mbSelectedObj ? `(Tối đa ${mbMaxRamCapacity}GB)` : ''}.
+                <span style={{ fontWeight: 800 }}>Lưu Ý Cắm 4 Khe RAM:</span> Đã dùng kín {mbRamSlots}/{mbRamSlots} khe RAM {mbSelectedObj ? `(Tối đa ${mbMaxRamCapacity}GB)` : ''}.
                 {isDdr5Board ? ' Lưu ý: Cắm 4 thanh RAM DDR5 có thể làm giảm xung XMP/EXPO xuống 4800MHz do giới hạn bộ điều khiển RAM IMC của CPU. Nên chọn 2 thanh dung lượng cao hơn nếu muốn duy trì Bus XMP cao.' : ' Khai thác tối đa số khe cắm RAM của Bo mạch chủ.'}
               </div>
             ) : (
@@ -2523,7 +2523,7 @@ export default function BuildPcPage() {
                   }}
                 >
                   <Copy size={16} />
-                  {copiedCodeToast ? '✅ Đã sao chép!' : 'Sao chép mã'}
+                  {copiedCodeToast ? 'Đã sao chép!' : 'Sao chép mã'}
                 </button>
                 <button
                   type="button"
@@ -2540,8 +2540,7 @@ export default function BuildPcPage() {
               </div>
 
               {/* Instruction note */}
-              <div style={{ marginTop: '16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 14px', fontSize: '12px', color: '#92400e', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                <span style={{ fontSize: '16px', lineHeight: 1 }}>💡</span>
+              <div style={{ marginTop: '16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 14px', fontSize: '12px', color: '#92400e' }}>
                 <div>
                   <strong>Mã cấu hình dùng để làm gì?</strong>
                   <div style={{ marginTop: '3px', color: '#78350f' }}>
@@ -2796,7 +2795,7 @@ export default function BuildPcPage() {
               whiteSpace: 'nowrap',
             }}
           >
-            🛒 Giỏ hàng
+            Giỏ hàng
           </button>
         </div>
       </div>
