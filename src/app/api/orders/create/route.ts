@@ -37,22 +37,50 @@ export async function POST(req: NextRequest) {
     const note = body.note || body.customer?.note || '';
     const items = body.items || [];
 
-    let user_id = body.user_id && UUID_REGEX.test(String(body.user_id)) ? String(body.user_id) : null;
-    if (!user_id) {
-      try {
-        const { data: authData } = await supabase.auth.getUser();
-        if (authData?.user?.id) user_id = authData.user.id;
-      } catch {}
-    }
-    if (!user_id) {
+    let user_id: string | null = null;
+    let isAuthenticated = false;
+
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      if (authData?.user?.id) {
+        user_id = authData.user.id;
+        isAuthenticated = true;
+      }
+    } catch {}
+
+    if (!isAuthenticated) {
       try {
         const cookieStore = await cookies();
+        const hasSessionToken = Boolean(
+          cookieStore.get('pchub-token')?.value || cookieStore.get('nks_token')?.value
+        );
         const uCookie = cookieStore.get('pchub-user')?.value;
+        if (hasSessionToken) {
+          isAuthenticated = true;
+        }
         if (uCookie) {
           const parsed = JSON.parse(decodeURIComponent(uCookie));
-          if (parsed?.id && UUID_REGEX.test(String(parsed.id))) user_id = String(parsed.id);
+          if (parsed?.id && UUID_REGEX.test(String(parsed.id))) {
+            user_id = String(parsed.id);
+            isAuthenticated = true;
+          }
         }
       } catch {}
+    }
+
+    if (!isAuthenticated) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Vui lòng đăng nhập tài khoản để đặt hàng tại PCHub.',
+        },
+        { status: 401 }
+      );
+    }
+
+    if (!user_id && body.user_id && UUID_REGEX.test(String(body.user_id))) {
+      user_id = String(body.user_id);
     }
 
     if (!customer_name || !phone || !items || items.length === 0) {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Minus, Plus, Trash2, ShoppingBag, ChevronRight, Tag, X, Sparkles } from 'lucide-react';
-import { useCartStore } from '@/lib/store';
+import { useCartStore, useAuthStore } from '@/lib/store';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -17,6 +17,7 @@ const VOUCHER_CODES: Record<string, { type: 'percent' | 'fixed' | 'freeship'; va
 
 export default function CartPage() {
   const { items, total, updateQty, removeItem, clearCart } = useCartStore();
+  const user = useAuthStore((s) => s.user);
   const router = useRouter();
 
   const [voucherInput, setVoucherInput] = useState('');
@@ -128,6 +129,12 @@ export default function CartPage() {
     if (invalidItems.length > 0) {
       e.preventDefault();
       setCheckoutError(`Sản phẩm "${invalidItems[0].name}" vượt quá số lượng tồn kho còn lại.`);
+      return;
+    }
+
+    if (!user) {
+      e.preventDefault();
+      router.push('/login?next=/thanh-toan&reason=checkout_login_required');
       return;
     }
 

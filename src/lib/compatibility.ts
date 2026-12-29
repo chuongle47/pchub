@@ -17,6 +17,7 @@ export interface CatalogProduct {
   warranty_months?: number;
   specs?: Record<string, any> | string;
   slot?: string;
+  quantity?: number;
 }
 
 export interface CompatRuleRow {
@@ -374,7 +375,7 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
   const cooling = bySlot.cooling?.[0];
   const storage = bySlot.storage?.[0];
 
-  // 1. CPU <-> Mainboard Socket check
+  // 1. CPU <-> Mainboard Socket, VRM & BIOS Update checks
   const cpuSocket = cpu ? extractSocket(cpu) : null;
   const mbSocket = mainboard ? extractSocket(mainboard) : null;
   if (cpu && mainboard) {
@@ -384,6 +385,33 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
       errors.push(`Không tương thích Socket: CPU dùng ${cpuSocket} nhưng Mainboard dùng ${mbSocket}.`);
     } else {
       passed.push(`Socket CPU (${cpuSocket}) khớp 100% với Mainboard (${mbSocket}).`);
+
+      // Rule 1A: VRM power delivery warning (high-TDP CPU on entry chipset)
+      const mbSpecsObj = normalizeSpecsObj(mainboard.specs);
+      const mbChipset = String(
+        mbSpecsObj.chipset ||
+          (mainboard.name.match(/\b(H610|B660|B760|Z690|Z790|A320|A520|B450|B550|X570|A620|B650|X670E?|X870E?)\b/i)?.[1] || '')
+      ).toUpperCase();
+      const cpuTdpVal = extractTdp(cpu, 'cpu');
+      const isHighPowerCpu =
+        cpuTdpVal >= 150 ||
+        /\b(i[79]\s*[- ]?\s*1[234]\d{3}K|i5\s*[- ]?\s*1[34]600K|ryzen\s*9\s*[579]\d{3}X?3?D?)\b/i.test(cpu.name);
+      if (isHighPowerCpu && /^(H610|A620|A520|A320)/i.test(mbChipset)) {
+        warnings.push(
+          `Dàn cấp nguồn VRM trên Mainboard phổ thông (${mbChipset}) khá yếu so với ${cpu.name} (~${cpuTdpVal}W TDP), dễ gây tụt xung (VRM throttling) khi tải nặng — nên cân nhắc lên dòng B760/Z790 hoặc B650/X670.`
+        );
+      }
+
+      // Rule 1B: BIOS update warning (newer CPU generation on older chipset)
+      const needsBiosCheck =
+        (/\b14\d{3}[A-Z]*\b/i.test(cpu.name) && /^(Z690|B660|H610)$/i.test(mbChipset)) ||
+        (/\bRYZEN\s*[3579]\s*5\d{3}/i.test(cpu.name) && /^(B450|A320|X470)$/i.test(mbChipset)) ||
+        (/\bRYZEN\s*[3579]\s*9\d{3}/i.test(cpu.name) && /^(B650|X670|X670E|A620)$/i.test(mbChipset));
+      if (needsBiosCheck) {
+        warnings.push(
+          `Cần kiểm tra và cập nhật phiên bản BIOS mới nhất cho Mainboard (${mbChipset}) để nhận và chạy ổn định với ${cpu.name}.`
+        );
+      }
     }
   }
 
@@ -409,13 +437,42 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
     }
   }
 
-  // 3. RAM form factor (desktop DIMM vs laptop SODIMM) & channels check
+  // 3. RAM form factor (desktop DIMM vs laptop SODIMM), slots, max capacity & channels check
   if (ram) {
     const ramTxt = getSpecText(ram);
+    const ramItems = bySlot.ram || [ram];
+    const totalRamSticks = ramItems.reduce((acc, r) => {
+      const rSp = normalizeSpecsObj(r.specs);
+      const kitStr = String(rSp.kit || r.name || '');
+      const kitMatch = kitStr.match(/\b(\d+)\s*[x×]\s*\d+\s*GB/i);
+      const sticksPerUnit = kitMatch ? parseInt(kitMatch[1], 10) : Number(rSp.sticks || 1);
+      return acc + sticksPerUnit * Math.max(1, Number(r.quantity || 1));
+    }, 0);
+    const totalRamGb = ramItems.reduce((acc, r) => {
+      const rSp = normalizeSpecsObj(r.specs);
+      const capPerUnit =
+        Number(rSp.capacity_gb || 0) ||
+        (r.name.match(/\b(\d+)\s*GB\b/i)?.[1] ? parseInt(r.name.match(/\b(\d+)\s*GB\b/i)![1], 10) : 0);
+      return acc + capPerUnit * Math.max(1, Number(r.quantity || 1));
+    }, 0);
+
     if (/SO-?DIMM|LAPTOP/i.test(ramTxt)) {
       errors.push(`RAM "${ram.name}" là chuẩn Laptop SO-DIMM, không lắp vừa khe RAM Desktop trên Mainboard.`);
     } else {
-      const isDualKit = /\b2\s*X\s*\d+|KIT\s*2|DUAL\b/.test(ramTxt) || (bySlot.ram?.length || 0) >= 2;
+      // Rule 2: RAM slot count & max capacity vs Mainboard
+      if (mainboard) {
+        const mbSp = normalizeSpecsObj(mainboard.specs);
+        const mbRamSlots = Number(mbSp.ram_slots || 0);
+        const mbMaxRamGb = Number(mbSp.max_ram_capacity || 0);
+        if (mbRamSlots > 0 && totalRamSticks > mbRamSlots) {
+          errors.push(`Số thanh RAM (${totalRamSticks} thanh) vượt quá số khe cắm trên Mainboard (${mbRamSlots} khe).`);
+        }
+        if (mbMaxRamGb > 0 && totalRamGb > mbMaxRamGb) {
+          errors.push(`Tổng dung lượng RAM (${totalRamGb}GB) vượt quá giới hạn tối đa Mainboard hỗ trợ (${mbMaxRamGb}GB).`);
+        }
+      }
+
+      const isDualKit = totalRamSticks >= 2 || /\b2\s*[x×]\s*\d+|KIT\s*2|DUAL\b/i.test(ramTxt);
       if (!isDualKit && /\b(1X\d+|16GB|8GB|32GB)\b/.test(ramTxt) && !ramTxt.includes('2X')) {
         warnings.push('RAM đang là 1 thanh đơn (Single-Channel); nâng lên 2 thanh Dual-Channel sẽ tối ưu băng thông hơn.');
       } else if (isDualKit) {
@@ -424,11 +481,19 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
     }
   }
 
-  // 4. Wattage & PSU check (+ Admin compat_rules psu_wattage_guard)
+  // 4. Wattage, PSU connectors (12VHPWR <-> ATX 3.0) & Efficiency check (+ Admin compat_rules psu_wattage_guard)
   const estimatedWattage =
     validItems.reduce((sum, item) => sum + extractTdp(item, detectSlot(item)), 0) + 45;
   const gpuSpecsObj = gpu ? normalizeSpecsObj(gpu.specs) : {};
   let gpuRecPsu = Number(gpuSpecsObj.recommended_psu_watt || gpuSpecsObj.recommended_psu || 0);
+  if (gpu && gpuRecPsu === 0) {
+    const gn = gpu.name.toUpperCase();
+    if (/5090/.test(gn)) gpuRecPsu = 1000;
+    else if (/4090|5080|7900\s*XTX/.test(gn)) gpuRecPsu = 850;
+    else if (/4080|4070\s*TI|5070\s*TI|3080|7900\s*XT/.test(gn)) gpuRecPsu = 750;
+    else if (/7800\s*XT/.test(gn)) gpuRecPsu = 700;
+    else if (/4070|3070|7700\s*XT/.test(gn)) gpuRecPsu = 650;
+  }
 
   // Evaluate active psu_wattage_guard rules from compat_rules table if configured
   if (gpu && Array.isArray(compatRules)) {
@@ -452,14 +517,15 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
   let psuHeadroomPercent: number | null = null;
 
   if (psu) {
+    const psuSpecsObj = normalizeSpecsObj(psu.specs);
     if (!psuWattage) {
       insufficientData.push('Chưa đủ thông số công suất (W) của nguồn PSU để tính tỷ lệ tải.');
     } else {
       psuLoadPercent = Math.min(150, Math.round((estimatedWattage / psuWattage) * 100));
       psuHeadroomPercent = Math.max(0, 100 - psuLoadPercent);
-      if (psuWattage < estimatedWattage + 50) {
+      if (psuWattage < estimatedWattage + 50 || (gpuRecPsu >= 700 && psuWattage <= gpuRecPsu - 150)) {
         errors.push(
-          `Nguồn PSU ${psuWattage}W quá tải (${psuLoadPercent}% tải, hệ thống ~${estimatedWattage}W; cần tối thiểu ${recommendedPsu}W).`
+          `Nguồn PSU ${psuWattage}W không đủ tải an toàn (${psuLoadPercent}% tải, hệ thống ~${estimatedWattage}W; khuyến nghị tối thiểu ${recommendedPsu}W).`
         );
       } else if (psuWattage < recommendedPsu) {
         warnings.push(
@@ -471,13 +537,35 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
         );
       }
     }
+
+    // Rule 3A: 12VHPWR / 16-pin GPU connector vs PSU ATX 3.0/3.1
+    if (gpu) {
+      const gpuConn = String(gpuSpecsObj.power_connectors || '');
+      const needs12vhpwr = /12VHPWR|12V-2X6|16-?PIN/i.test(gpuConn);
+      const psuAtx = String(psuSpecsObj.atx_version || '');
+      const hasNative12vhpwr = /ATX\s*3\.[01]|PCIE5|12VHPWR/i.test(`${psuAtx} ${psu.name}`);
+      if (needs12vhpwr && psuAtx && !hasNative12vhpwr) {
+        warnings.push(
+          `VGA dùng đầu nguồn 16-pin (12VHPWR) nhưng nguồn ${psu.name} (${psuAtx}) không có cáp 12VHPWR gốc — cần dùng cáp chuyển 8-pin đi kèm VGA hoặc chọn nguồn chuẩn ATX 3.0/3.1.`
+        );
+      }
+    }
+
+    // Rule 3B: Low PSU efficiency warning (below 80 Plus Bronze)
+    const effRating = String(psuSpecsObj.efficiency_rating || psuSpecsObj.efficiency || '').trim();
+    if (effRating && !/bronze|silver|gold|platinum|titanium/i.test(effRating)) {
+      warnings.push(
+        `Nguồn PSU có chuẩn hiệu suất thấp (${effRating.replace(/_/g, ' ')}); nên ưu tiên tối thiểu 80 Plus Bronze/Gold để điện áp ổn định và bền linh kiện.`
+      );
+    }
   }
 
-  // 5. Case Form Factor, Cooling Socket, GPU length & Cooler height checks
+  // 5. Case Form Factor, Cooling Socket/TDP/Radiator, GPU length/PCIe & PSU-Case modularity checks
+  const caseSpecsObj = pcCase ? normalizeSpecsObj(pcCase.specs) : {};
   if (mainboard && pcCase) {
     const mbFfRaw = normalizeSpecsObj(mainboard.specs).form_factor || (/\bM-?ATX\b/i.test(mainboard.name) ? 'Micro-ATX' : /\bITX\b/i.test(mainboard.name) ? 'Mini-ITX' : /\bATX\b/i.test(mainboard.name) ? 'ATX' : '');
     const mbFf = String(mbFfRaw).toUpperCase().replace(/[\s-]+/g, '');
-    const supportedBoards = normalizeSpecsObj(pcCase.specs).supported_mainboards;
+    const supportedBoards = caseSpecsObj.supported_mainboards;
     if (mbFf && Array.isArray(supportedBoards) && supportedBoards.length > 0) {
       const normalized = supportedBoards.map((b: any) => String(b).toUpperCase().replace(/[\s-]+/g, ''));
       const fits = normalized.some(
@@ -496,8 +584,32 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
     }
   }
 
+  // Rule 8 & Rule 9: PSU Non-Modular in compact Case & Case airflow (0 included fans on high-TDP build)
+  if (pcCase) {
+    const supportedBoards: string[] = Array.isArray(caseSpecsObj.supported_mainboards) ? caseSpecsObj.supported_mainboards : [];
+    const isCompactCase =
+      supportedBoards.length > 0 &&
+      !supportedBoards.some((b) => /^(ATX|E-?ATX)$/i.test(String(b).trim()));
+
+    if (psu) {
+      const modularity = String(normalizeSpecsObj(psu.specs).modularity || '');
+      if (/non-?modular/i.test(modularity) && isCompactCase) {
+        warnings.push(
+          `Nguồn dây liền (Non-Modular) lắp trong vỏ Case cỡ nhỏ (${supportedBoards.join('/')}) sẽ hơi khó đi dây gọn — cân nhắc nguồn Semi/Full-Modular nếu muốn gọn thoáng hơn.`
+        );
+      }
+    }
+
+    if (caseSpecsObj.included_fans !== undefined && Number(caseSpecsObj.included_fans) === 0 && estimatedWattage >= 300) {
+      warnings.push(
+        `Vỏ Case chưa đi kèm sẵn quạt (0 quạt) trong khi hệ thống ước tính ~${estimatedWattage}W — nên lắp thêm 2–3 quạt Case để tối ưu luồng gió.`
+      );
+    }
+  }
+
   if (cpu && cooling) {
-    const coolerSockets = normalizeSpecsObj(cooling.specs).supported_sockets;
+    const coolerSpecsObj = normalizeSpecsObj(cooling.specs);
+    const coolerSockets = coolerSpecsObj.supported_sockets;
     if (cpuSocket && Array.isArray(coolerSockets) && coolerSockets.length > 0) {
       const normalizedSockets = coolerSockets.map((s: any) => String(s).toUpperCase().replace(/\s+/g, ''));
       if (!normalizedSockets.includes(cpuSocket)) {
@@ -508,11 +620,42 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
     } else if (cpuSocket) {
       passed.push(`Tản nhiệt tương thích ngàm đa nền tảng (${cpuSocket}).`);
     }
+
+    // Rule 5: Cooling TDP capacity vs CPU TDP
+    const coolerTdpCap = Number(coolerSpecsObj.tdp_capacity_watt || 0);
+    const cpuBaseTdp = extractTdp(cpu, 'cpu');
+    if (coolerTdpCap > 0 && cpuBaseTdp > 0 && coolerTdpCap < cpuBaseTdp) {
+      warnings.push(
+        `Công suất giải nhiệt của tản (${coolerTdpCap}W) thấp hơn TDP của CPU ${cpu.name} (${cpuBaseTdp}W) — CPU có thể nóng và giảm xung khi chạy tải nặng kéo dài.`
+      );
+    }
+  }
+
+  // Rule 6: GPU <-> Mainboard PCIe x16 slot & PCIe version check
+  if (gpu && mainboard) {
+    const mbSp = normalizeSpecsObj(mainboard.specs);
+    if (mbSp.pcie_x16_slots !== undefined && Number(mbSp.pcie_x16_slots) <= 0) {
+      errors.push('Mainboard không có khe PCIe x16 phù hợp để gắn card đồ họa rời.');
+    }
+    const parsePcieNum = (raw: any): number => {
+      const m = String(raw || '').match(/(\d+(?:\.\d+)?)/);
+      return m ? parseFloat(m[1]) : 0;
+    };
+    const gpuPcie = parsePcieNum(gpuSpecsObj.pcie_version);
+    let mbPcie = parsePcieNum(mbSp.pcie_version);
+    if (!mbPcie && /\b(B450|A320|H410)\b/i.test(`${mbSp.chipset || ''} ${mainboard.name}`)) {
+      mbPcie = 3.0;
+    }
+    if (gpuPcie > 0 && mbPcie > 0 && gpuPcie > mbPcie) {
+      warnings.push(
+        `VGA chuẩn PCIe ${gpuPcie.toFixed(1)} lắp trên Mainboard PCIe ${mbPcie.toFixed(1)} — vẫn tương thích ngược bình thường nhưng có thể giảm nhẹ băng thông ở một số tác vụ nặng.`
+      );
+    }
   }
 
   if (gpu && pcCase) {
-    const gpuLen = Number(normalizeSpecsObj(gpu.specs).length_mm || 0);
-    const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
+    const gpuLen = Number(gpuSpecsObj.length_mm || 0);
+    const maxGpuLen = Number(caseSpecsObj.max_gpu_length_mm || 0);
     if (gpuLen > 0 && maxGpuLen > 0) {
       if (gpuLen > maxGpuLen) {
         errors.push(`Chiều dài GPU (${gpuLen}mm) vượt quá giới hạn vỏ Case (${maxGpuLen}mm).`);
@@ -524,33 +667,71 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
     }
   }
 
+  // Rule 4: Cooler height & AIO Radiator exact support check vs Case
   if (cooling && pcCase) {
     const coolerSpecs = normalizeSpecsObj(cooling.specs);
     const coolerH = Number(coolerSpecs.height_mm || 0);
-    const radSize = Number(coolerSpecs.radiator_size_mm || (/360/.test(cooling.name) ? 360 : /240/.test(cooling.name) ? 240 : 0));
-    const maxCoolerH = Number(normalizeSpecsObj(pcCase.specs).max_cooler_height_mm || 0);
-    if (coolerH > 0 && maxCoolerH > 0) {
+    const coolingTypeStr = String(coolerSpecs.cooling_type || '');
+    const isLiquidAio = /liquid|aio/i.test(`${coolingTypeStr} ${cooling.name}`);
+    const radFromType = coolingTypeStr.match(/(\d{3})/)?.[1];
+    const radFromName = isLiquidAio ? cooling.name.match(/\b(120|140|240|280|360|420)\b/)?.[1] : undefined;
+    const radSize = Number(coolerSpecs.radiator_size_mm || radFromType || radFromName || 0);
+    const maxCoolerH = Number(caseSpecsObj.max_cooler_height_mm || 0);
+    const caseRadRaw = caseSpecsObj.radiator_support_mm;
+    const maxCaseRad = Array.isArray(caseRadRaw)
+      ? Math.max(...caseRadRaw.map((x: any) => Number(x) || 0))
+      : Number(caseRadRaw || 0);
+
+    if (isLiquidAio && radSize > 0) {
+      if (maxCaseRad > 0) {
+        if (radSize > maxCaseRad) {
+          errors.push(`Tản nhiệt nước AIO ${radSize}mm vượt quá kích thước Radiator tối đa vỏ Case hỗ trợ (${maxCaseRad}mm).`);
+        } else {
+          passed.push(`Tản nhiệt nước AIO ${radSize}mm lắp vừa khoang Radiator của Case (tối đa ${maxCaseRad}mm).`);
+        }
+      } else {
+        passed.push(`Tản nhiệt nước AIO ${radSize}mm tương thích khay lắp Radiator của Case.`);
+      }
+    } else if (coolerH > 0 && maxCoolerH > 0) {
       if (coolerH > maxCoolerH) {
         errors.push(`Chiều cao tản nhiệt khí (${coolerH}mm) vượt quá giới hạn vỏ Case (${maxCoolerH}mm).`);
       } else {
         passed.push(`Chiều cao tản nhiệt (${coolerH}mm) vừa khoang Case (tối đa ${maxCoolerH}mm).`);
       }
-    } else if (radSize > 0) {
-      const maxGpuLen = Number(normalizeSpecsObj(pcCase.specs).max_gpu_length_mm || 0);
-      if (radSize >= 360 && maxGpuLen > 0 && maxGpuLen < 340) {
-        warnings.push(`Tản nước AIO ${radSize}mm cần Case hỗ trợ khay Radiator 360mm.`);
+    } else if (radSize > 0 && maxCaseRad > 0) {
+      if (radSize > maxCaseRad) {
+        errors.push(`Tản nhiệt Radiator ${radSize}mm vượt quá giới hạn hỗ trợ của vỏ Case (${maxCaseRad}mm).`);
       } else {
-        passed.push(`Tản nhiệt nước AIO ${radSize}mm tương thích khay lắp Radiator của Case.`);
+        passed.push(`Tản nhiệt Radiator ${radSize}mm lắp vừa khoang hỗ trợ của Case (tối đa ${maxCaseRad}mm).`);
       }
     }
   }
 
-  // 6. Storage M.2 / SATA check
+  // Rule 7: Storage M.2 NVMe slot availability & count check vs Mainboard
   if (storage && mainboard) {
     const mbSpecs = normalizeSpecsObj(mainboard.specs);
+    const storageItems = bySlot.storage || [storage];
+    const m2Count = storageItems.reduce((acc, st) => {
+      const stTxt = getSpecText(st);
+      const isM2Drive =
+        (/NVME|M\.2/i.test(stTxt) || /M\.2/i.test(String(normalizeSpecsObj(st.specs).form_factor || ''))) &&
+        !/2\.5_inch|3\.5_inch|870 EVO|3D NAND SATA/i.test(`${st.name} ${normalizeSpecsObj(st.specs).form_factor || ''}`);
+      return acc + (isM2Drive ? Math.max(1, Number(st.quantity || 1)) : 0);
+    }, 0);
+
     const storTxt = getSpecText(storage);
     const isNvme = /NVME|PCIe|M\.2/i.test(storTxt) && !/SATA|870 EVO|3D NAND SATA/i.test(storage.name || '');
-    if (mbSpecs.m2_slots && isNvme) {
+
+    if (m2Count > 0 && mbSpecs.m2_slots !== undefined) {
+      const mbM2Slots = Number(mbSpecs.m2_slots);
+      if (mbM2Slots <= 0) {
+        errors.push(`Mainboard không có khe cắm M.2 để lắp ổ cứng ${storage.name}.`);
+      } else if (m2Count > mbM2Slots) {
+        errors.push(`Số ổ M.2 (${m2Count} ổ) vượt quá số khe M.2 trên Mainboard (${mbM2Slots} khe).`);
+      } else {
+        passed.push(`Ổ cứng M.2 NVMe tương thích khe M.2 trên Mainboard (${m2Count}/${mbM2Slots} khe M.2).`);
+      }
+    } else if (mbSpecs.m2_slots && isNvme) {
       passed.push(`Ổ cứng M.2 NVMe tương thích khe M.2 trên Mainboard (${mbSpecs.m2_slots} khe M.2).`);
     } else {
       passed.push(`Chuẩn giao tiếp ổ cứng (${isNvme ? 'M.2 NVMe PCIe' : 'SATA III'}) tương thích với Mainboard.`);

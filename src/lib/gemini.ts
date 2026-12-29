@@ -5,9 +5,10 @@ export interface ComponentItem {
   key: string;
   name: string;
   category?: string;
-  specs?: string;
+  specs?: string | Record<string, any>;
   price?: number;
   tdp?: number;
+  quantity?: number;
 }
 
 export interface CompatibilityChecklistItem {
@@ -367,6 +368,7 @@ ${compatReportText}
 
       if (!response.ok) {
         console.warn(`[PCHub AI] Model ${model} returned HTTP ${response.status}`);
+        if (response.status === 401 || response.status === 403) break;
         continue;
       }
 
@@ -2762,10 +2764,20 @@ export function buildCompatibilityPrompt(components: ComponentItem[]): string {
   const componentLines = components
     .map((c, idx) => {
       const cat = c.category || c.key.toUpperCase();
-      const specs = c.specs ? ` - Thông số: ${c.specs}` : '';
+      const specsStr =
+        typeof c.specs === 'string'
+          ? c.specs
+          : c.specs && typeof c.specs === 'object'
+          ? Object.entries(c.specs)
+              .filter(([, v]) => v !== null && v !== undefined && v !== '')
+              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join('/') : v}`)
+              .join(', ')
+          : '';
+      const specs = specsStr ? ` - Thông số: ${specsStr}` : '';
+      const qty = c.quantity && c.quantity > 1 ? ` (SL: ${c.quantity})` : '';
       const tdp = c.tdp ? ` - TDP: ${c.tdp}W` : '';
       const price = c.price ? ` - Giá: ${c.price.toLocaleString('vi-VN')}₫` : '';
-      return `${idx + 1}. [${cat}]: ${c.name}${specs}${tdp}${price}`;
+      return `${idx + 1}. [${cat}]: ${c.name}${qty}${specs}${tdp}${price}`;
     })
     .join('\n');
 
@@ -2890,18 +2902,25 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
   }
 
   const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    return generateLocalFallbackReport(selected);
+  }
+
   const prompt = buildCompatibilityPrompt(selected);
 
   const candidateModels = [
-    'gemini-flash-lite-latest',
     'gemini-3.1-flash-lite-preview',
-    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
   ];
 
   let lastError: any = null;
+  const overallDeadline = Date.now() + 18000;
 
   for (const model of candidateModels) {
+    const remainingMs = overallDeadline - Date.now();
+    if (remainingMs < 2500) break;
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
@@ -2915,14 +2934,14 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
             maxOutputTokens: 4096,
           }
         }),
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(Math.min(10000, remainingMs))
       });
 
       if (!response.ok) {
         const errText = await response.text();
-        // Skip 404 (model not found) and 429 (rate limit) silently
         console.warn(`[PCHub AI] Model ${model} HTTP ${response.status}:`, errText.slice(0, 200));
         lastError = new Error(`Gemini API error (${model}) [${response.status}]`);
+        if (response.status === 401 || response.status === 403) break;
         continue;
       }
 
@@ -2996,149 +3015,74 @@ function generateLocalFallbackReport(components: ComponentItem[]): Compatibility
     price: Number(c.price || 0),
     category_name: c.category || c.key,
     specs: c.specs || '',
-    slot: c.key,
+    slot: c.key === 'storage_2' ? 'storage' : c.key,
+    quantity: c.quantity || 1,
   }));
 
   const detReport = checkBuild(catalogItems);
-  const ram = components.find((c) => c.key === 'ram' || c.category?.toLowerCase().includes('ram'));
-  const psu = components.find((c) => c.key === 'psu' || c.category?.toLowerCase().includes('nguồn') || c.category?.toLowerCase().includes('psu'));
 
-  const checklist: CompatibilityChecklistItem[] = [];
-  let score = 98;
-  let status: 'COMPATIBLE' | 'WARNING' | 'INCOMPATIBLE' = 'COMPATIBLE';
+  const classifyRuleTitle = (msg: string): string => {
+    if (/socket|bios|vrm/i.test(msg)) return 'CPU & Bo Mạch Chủ (Socket / VRM / BIOS)';
+    if (/ram|ddr|kênh đôi|single-channel|khe cắm/i.test(msg)) return 'RAM & Bo Mạch Chủ';
+    if (/nguồn|psu|12vhpwr|hiệu suất|non-modular/i.test(msg)) return 'Nguồn (PSU) & Công Suất / Đầu Nối';
+    if (/gpu|vga|pcie/i.test(msg)) return 'Card Đồ Họa (GPU) & Khe Cắm / Case';
+    if (/tản|radiator|aio/i.test(msg)) return 'Tản Nhiệt ↔ CPU & Vỏ Case';
+    if (/m\.2|ổ cứng|sata|nvme/i.test(msg)) return 'Ổ Cứng & Bo Mạch Chủ';
+    if (/vỏ case|quạt|form factor|mainboard/i.test(msg)) return 'Vỏ Case & Luồng Gió';
+    return 'Kiểm Tra Phần Cứng';
+  };
 
-  const cpu = catalogItems.find((i) => i.slot === 'cpu');
-  const mainboard = catalogItems.find((i) => i.slot === 'mainboard');
-  const ramItem = catalogItems.find((i) => i.slot === 'ram');
+  const checklist: CompatibilityChecklistItem[] = [
+    ...detReport.errors.map((detail) => ({
+      category: classifyRuleTitle(detail),
+      status: 'FAIL' as const,
+      detail,
+    })),
+    ...detReport.warnings.map((detail) => ({
+      category: classifyRuleTitle(detail),
+      status: 'WARN' as const,
+      detail,
+    })),
+    ...detReport.passed.map((detail) => ({
+      category: classifyRuleTitle(detail),
+      status: 'PASS' as const,
+      detail,
+    })),
+  ];
 
-  if (cpu && mainboard) {
-    const cpuSock = extractSocket(cpu);
-    const mbSock = extractSocket(mainboard);
-    if (cpuSock && mbSock && cpuSock !== mbSock) {
-      score -= 40;
-      status = 'INCOMPATIBLE';
-      checklist.push({
-        category: 'CPU & Bo Mạch Chủ (Socket)',
-        status: 'FAIL',
-        detail: `Xung đột Socket: CPU dùng ${cpuSock} nhưng Mainboard dùng ${mbSock}.`,
-      });
-    } else if (cpuSock && mbSock) {
-      checklist.push({
-        category: 'CPU & Bo Mạch Chủ (Socket)',
-        status: 'PASS',
-        detail: `Socket CPU (${cpuSock}) và Bo mạch chủ (${mbSock}) đồng bộ chính xác.`,
-      });
-    } else {
-      checklist.push({
-        category: 'CPU & Bo Mạch Chủ (Socket)',
-        status: 'PASS',
-        detail: 'Không phát hiện xung đột Socket giữa CPU và Bo mạch chủ.',
-      });
-    }
-  }
+  const status: 'COMPATIBLE' | 'WARNING' | 'INCOMPATIBLE' =
+    detReport.errors.length > 0
+      ? 'INCOMPATIBLE'
+      : detReport.warnings.length > 0
+      ? 'WARNING'
+      : 'COMPATIBLE';
 
-  if (mainboard && ramItem) {
-    const mbDdr = extractDdrType(mainboard);
-    const ramDdr = extractDdrType(ramItem);
-    if (mbDdr && ramDdr && mbDdr !== ramDdr) {
-      score -= 30;
-      if (status !== 'INCOMPATIBLE') status = 'INCOMPATIBLE';
-      checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Chuẩn DDR)',
-        status: 'FAIL',
-        detail: `Không tương thích chuẩn RAM: Bo mạch chủ dùng ${mbDdr} nhưng RAM là ${ramDdr}.`,
-      });
-    } else {
-      checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Chuẩn DDR)',
-        status: 'PASS',
-        detail: `Chuẩn RAM ${ramDdr || mbDdr || ''} tương thích hoàn toàn với Bo mạch chủ.`,
-      });
-    }
-
-    const ramQuantity = (ram as any)?.quantity || 1;
-    const isDualKit = ramQuantity >= 2 || /\b2\s*X\s*\d+/i.test(ramItem.name);
-    if (!isDualKit) {
-      score -= 4;
-      if (status === 'COMPATIBLE') status = 'WARNING';
-      checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Kênh Đôi)',
-        status: 'WARN',
-        detail: 'Đang chọn 1 thanh RAM đơn (Single-Channel). Nếu nhu cầu cần băng thông cao, ưu tiên kit 2 thanh Dual-Channel.',
-      });
-    } else {
-      checklist.push({
-        category: 'RAM & Bo Mạch Chủ (Kênh Đôi)',
-        status: 'PASS',
-        detail: 'RAM chạy kênh đôi Dual-Channel tối ưu hiệu năng đa nhiệm.',
-      });
-    }
-  }
-
-  for (const errMsg of detReport.errors) {
-    if (!errMsg.includes('Socket') && !errMsg.includes('chuẩn RAM')) {
-      score -= 20;
-      status = 'INCOMPATIBLE';
-      checklist.push({
-        category: 'Kiểm Tra Kích Thước & Nguồn',
-        status: 'FAIL',
-        detail: errMsg,
-      });
-    }
-  }
-
-  const totalTdp = detReport.estimatedWattage;
-  const recommendedPsu = detReport.recommendedPsu;
-  const psuItem = catalogItems.find((i) => i.slot === 'psu');
-  const psuWatts = (psuItem && extractWattage(psuItem)) || (psu ? 750 : recommendedPsu);
-
-  if (psuItem && psuWatts < totalTdp + 50) {
-    score -= 25;
-    status = 'INCOMPATIBLE';
-    checklist.push({
-      category: 'Nguồn (PSU) & Công Suất Tải',
-      status: 'FAIL',
-      detail: `Nguồn PSU ${psuWatts}W không đủ tải an toàn cho hệ thống ~${totalTdp}W (khuyến nghị >= ${recommendedPsu}W).`,
-    });
-  } else if (psuItem && psuWatts < recommendedPsu) {
-    score -= 10;
-    if (status === 'COMPATIBLE') status = 'WARNING';
-    checklist.push({
-      category: 'Nguồn (PSU) & Công Suất Tải',
-      status: 'WARN',
-      detail: `Công suất nguồn ${psuWatts}W hơi sát tải so với mức khuyến nghị dự phòng ${recommendedPsu}W.`,
-    });
-  } else if (psuItem) {
-    checklist.push({
-      category: 'Nguồn (PSU) & Công Suất Tải',
-      status: 'PASS',
-      detail: `Công suất nguồn ${psuWatts}W đáp ứng dư tải cho công suất ước tính ~${totalTdp}W.`,
-    });
-  }
+  const recommendations = [
+    ...detReport.warnings.slice(0, 3),
+    'Bật XMP / EXPO trong BIOS để RAM chạy đúng xung nhịp công bố.',
+    'Kiểm tra luồng gió Case và đi dây gọn trước khi vận hành tải nặng.',
+  ].slice(0, 4);
 
   return {
-    compatibilityScore: Math.max(20, Math.min(100, score)),
+    compatibilityScore: detReport.compatibilityScore,
     status,
     summary:
       status === 'COMPATIBLE'
-        ? 'Cấu hình đồng bộ hoàn toàn theo tiêu chuẩn phần cứng PCHub.'
+        ? 'Cấu hình đồng bộ hoàn toàn theo toàn bộ tiêu chuẩn tương thích phần cứng PCHub.'
         : status === 'WARNING'
-          ? 'Cấu hình tương thích, có một số khuyến nghị tối ưu thêm.'
-          : 'Phát hiện lỗi không tương thích phần cứng cần điều chỉnh lại.',
+        ? `Cấu hình lắp được nhưng có ${detReport.warnings.length} lưu ý tối ưu cần kiểm tra (VRM/BIOS/Nguồn/Tản nhiệt/PCIe).`
+        : `Phát hiện ${detReport.errors.length} lỗi xung đột phần cứng nghiêm trọng cần điều chỉnh trước khi lắp đặt.`,
     checklist,
     bottleneck: {
-      level: 'Thấp',
-      description: 'Cấu hình cân đối giữa CPU và GPU cho tác vụ mục tiêu.',
+      level: detReport.bottleneck.level,
+      description: detReport.bottleneck.detail,
     },
     estimatedWattage: {
-      peakTdp: totalTdp,
-      recommendedPsu,
+      peakTdp: detReport.estimatedWattage,
+      recommendedPsu: detReport.recommendedPsu,
     },
     strengths: detReport.passed.length > 0 ? detReport.passed : ['Linh kiện chính hãng đồng bộ chuẩn kỹ thuật.'],
-    recommendations: [
-      'Bật XMP / EXPO trong BIOS để RAM chạy đúng xung nhịp công bố.',
-      'Kiểm tra luồng gió Case trước khi lắp đặt hoàn chỉnh.',
-    ],
+    recommendations,
     analyzedAt: new Date().toISOString(),
     modelUsed: 'local-fallback',
   };

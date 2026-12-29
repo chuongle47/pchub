@@ -17,6 +17,7 @@ import CartChoiceModal from '@/components/builder/CartChoiceModal';
 import { CompatibilityReport } from '@/lib/gemini';
 import { reconcileBuildComponents } from '@/lib/buildPresets';
 import {
+  checkBuild,
   extractDdrType,
   extractSocket,
   extractWattage,
@@ -414,15 +415,20 @@ export default function BuildPcPage() {
     setIsAiAnalyzing(true);
     try {
       const payload = {
-        components: selectedItems.map(s => ({
-          key: s.key,
-          name: s.selected!.name,
-          category: s.category,
-          specs: s.selected!.specs,
-          price: s.selected!.price,
-          tdp: s.selected!.tdp,
-          quantity: s.quantity,
-        })),
+        components: selectedItems.map(s => {
+          const matchedRaw = liveSbuyProducts.find(
+            (p) => String(p.id) === String(s.selected!.id) || p.name === s.selected!.name
+          );
+          return {
+            key: s.key,
+            name: s.selected!.name,
+            category: s.category,
+            specs: matchedRaw?.specs && typeof matchedRaw.specs === 'object' ? matchedRaw.specs : s.selected!.specs,
+            price: s.selected!.price,
+            tdp: s.selected!.tdp,
+            quantity: s.quantity,
+          };
+        }),
       };
 
       const res = await fetch('/api/ai/compatibility', {
@@ -1119,6 +1125,27 @@ export default function BuildPcPage() {
     psuWatts = extractWattage({ id: psuSelected.id, name: psuSelected.name, price: psuSelected.price, specs: psuSelected.specs, slot: 'psu' }) || 750;
   }
   const isPsuAdequate = !psuSelected || (psuWatts >= recommendedPsuWatts - 50);
+
+  // Unified real-time deterministic compatibility report (all 9+ hardware rules from compatibility.ts)
+  const liveCompatReport = useMemo(() => {
+    const selectedSlots = components.filter((s) => s.selected !== null && s.required);
+    if (selectedSlots.length === 0) return null;
+    const mapped = selectedSlots.map((s) => {
+      const matchedRaw = liveSbuyProducts.find(
+        (p) => String(p.id) === String(s.selected!.id) || p.name === s.selected!.name
+      );
+      return {
+        id: String(s.selected!.id),
+        name: s.selected!.name,
+        price: Number(s.selected!.price || 0),
+        category_name: s.category,
+        specs: matchedRaw?.specs && typeof matchedRaw.specs === 'object' ? matchedRaw.specs : s.selected!.specs,
+        slot: s.key === 'storage_2' ? 'storage' : s.key,
+        quantity: s.quantity,
+      };
+    });
+    return checkBuild(mapped);
+  }, [components, liveSbuyProducts]);
 
   // Compute Rich AI Category Recommendations (No Step Numbers, Full Technical Explanations, Images & Multi-Product Comparisons)
   const aiCategoryRecommendations = useMemo(() => {
@@ -2062,29 +2089,41 @@ export default function BuildPcPage() {
                 </div>
               ) : (
                 <div>
-                  {(cpuSelected || mainboardSelected || ramSelected || psuSelected) ? (
+                  {liveCompatReport && !liveCompatReport.isEmpty ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '12px', color: '#1e3a8a', marginBottom: '12px' }}>
-                      {cpuSelected && mainboardSelected && (
-                        <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
-                          {isSocketCompatible ? (
-                            <Check size={14} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
-                          ) : (
-                            <AlertCircle size={14} color="#ef4444" style={{ flexShrink: 0, marginTop: '2px' }} />
-                          )}
-                          <span>{socketMessage}</span>
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '8px', background: liveCompatReport.errors.length > 0 ? '#fef2f2' : liveCompatReport.warnings.length > 0 ? '#fffbeb' : '#f0fdf4', border: `1px solid ${liveCompatReport.errors.length > 0 ? '#fecaca' : liveCompatReport.warnings.length > 0 ? '#fde68a' : '#bbf7d0'}` }}>
+                        <span style={{ fontWeight: 700, color: liveCompatReport.errors.length > 0 ? '#b91c1c' : liveCompatReport.warnings.length > 0 ? '#b45309' : '#15803d', fontSize: '11.5px' }}>
+                          {liveCompatReport.errors.length > 0
+                            ? `${liveCompatReport.errors.length} lỗi xung đột`
+                            : liveCompatReport.warnings.length > 0
+                            ? `${liveCompatReport.warnings.length} lưu ý tối ưu`
+                            : 'Tương thích đạt chuẩn'}
+                        </span>
+                        <span style={{ fontWeight: 800, color: liveCompatReport.errors.length > 0 ? '#b91c1c' : liveCompatReport.warnings.length > 0 ? '#b45309' : '#15803d' }}>
+                          {liveCompatReport.compatibilityScore}/100
+                        </span>
+                      </div>
 
-                      {mainboardSelected && ramSelected && (
-                        <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
-                          {isRamCompatible ? (
-                            <Check size={14} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
-                          ) : (
-                            <AlertCircle size={14} color="#ef4444" style={{ flexShrink: 0, marginTop: '2px' }} />
-                          )}
-                          <span>{ramMessage}</span>
+                      {liveCompatReport.errors.map((err, idx) => (
+                        <div key={`err-${idx}`} style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', color: '#b91c1c' }}>
+                          <AlertCircle size={14} color="#ef4444" style={{ flexShrink: 0, marginTop: '2px' }} />
+                          <span>{err}</span>
                         </div>
-                      )}
+                      ))}
+
+                      {liveCompatReport.warnings.map((warn, idx) => (
+                        <div key={`warn-${idx}`} style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', color: '#92400e' }}>
+                          <AlertCircle size={14} color="#f59e0b" style={{ flexShrink: 0, marginTop: '2px' }} />
+                          <span>{warn}</span>
+                        </div>
+                      ))}
+
+                      {liveCompatReport.passed.slice(0, liveCompatReport.errors.length === 0 ? 4 : 2).map((okMsg, idx) => (
+                        <div key={`pass-${idx}`} style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', color: '#166534' }}>
+                          <Check size={14} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
+                          <span>{okMsg}</span>
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <div style={{ textAlign: 'center', padding: '10px 0 14px', color: '#94a3b8', fontSize: '12px' }}>

@@ -252,12 +252,19 @@ export default function CheckoutPage() {
   };
 
   useEffect(() => {
+    const hasCookieAuth =
+      typeof document !== 'undefined' &&
+      /(?:^|;\s*)(pchub-token|pchub-user|nks_token|sb-)/.test(document.cookie);
+    if (!user && !hasCookieAuth) {
+      router.replace('/login?next=/thanh-toan&reason=checkout_login_required');
+      return;
+    }
     if (!items.length && !isProcessing) {
       router.push('/gio-hang');
     }
-  }, [items.length, isProcessing, router]);
+  }, [user, items.length, isProcessing, router]);
 
-  if (!items.length && !isProcessing) {
+  if ((!user && typeof document !== 'undefined' && !/(?:^|;\s*)(pchub-token|pchub-user|nks_token|sb-)/.test(document.cookie)) || (!items.length && !isProcessing)) {
     return null;
   }
 
@@ -340,15 +347,13 @@ export default function CheckoutPage() {
       paymentMethodLabel: selectedPayment?.label || selectedPayment?.title || 'Thanh toán'
     };
 
-    addOrder(newOrder);
-
     // Step 2 Progress
     setProcessingStep(2);
     setProcessingProgress(60);
 
     let resolvedOrderCode = orderId;
 
-    // Create order in Supabase backend
+    // Create order in Supabase backend (requires authenticated session)
     try {
       const wooRes = await fetch('/api/orders/create', {
         method: 'POST',
@@ -388,6 +393,19 @@ export default function CheckoutPage() {
         })
       });
       const wooData = await wooRes.json();
+      if (wooRes.status === 401 || wooData?.code === 'AUTH_REQUIRED') {
+        setIsProcessing(false);
+        setLoading(false);
+        router.replace('/login?next=/thanh-toan&reason=checkout_login_required');
+        return;
+      }
+      if (!wooRes.ok || !wooData?.success) {
+        setIsProcessing(false);
+        setLoading(false);
+        alert(wooData?.error || 'Không thể tạo đơn hàng lúc này. Vui lòng thử lại.');
+        return;
+      }
+      addOrder(newOrder);
       if (wooData?.orderId) {
         resolvedOrderCode = String(wooData.orderId);
       }
@@ -395,7 +413,10 @@ export default function CheckoutPage() {
         updateOrderWooId(orderId, wooData.wooOrderId);
       }
     } catch (err) {
-      console.warn('Order create non-fatal warning:', err);
+      setIsProcessing(false);
+      setLoading(false);
+      alert('Không thể kết nối máy chủ đặt hàng. Vui lòng thử lại.');
+      return;
     }
 
     // Redirect to VNPAY Gateway if VNPAY selected

@@ -169,5 +169,13 @@ export async function updateSession(request: NextRequest) {
     return applyEvictions(NextResponse.redirect(loginUrl));
   }
 
+  // 3. CHECKOUT ROUTES PROTECTION (/thanh-toan requires login)
+  if (pathname.startsWith('/thanh-toan') && !isAuthenticated) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('next', pathname);
+    loginUrl.searchParams.set('reason', 'checkout_login_required');
+    return applyEvictions(NextResponse.redirect(loginUrl));
+  }
+
   return applyEvictions(response);
 }

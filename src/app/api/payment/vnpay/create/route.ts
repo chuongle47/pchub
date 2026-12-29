@@ -1,10 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { createClient } from '@/lib/supabase/server';
 import { createVnpayPaymentUrl, isVnpayConfigured } from '@/lib/vnpay';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    let isAuthenticated = false;
+    try {
+      const supabase = await createClient();
+      const { data } = await supabase.auth.getUser();
+      if (data?.user?.id) isAuthenticated = true;
+    } catch {}
+    if (!isAuthenticated) {
+      try {
+        const cookieStore = await cookies();
+        if (
+          cookieStore.get('pchub-token')?.value ||
+          cookieStore.get('nks_token')?.value ||
+          cookieStore.get('pchub-user')?.value
+        ) {
+          isAuthenticated = true;
+        }
+      } catch {}
+    }
+    if (!isAuthenticated) {
+      return NextResponse.json(
+        { success: false, code: 'AUTH_REQUIRED', message: 'Vui lòng đăng nhập để thanh toán.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const orderCode = String(body.orderCode || body.orderId || `ORD-${Date.now()}`).trim();
     const amount = Number(body.amount || 0);

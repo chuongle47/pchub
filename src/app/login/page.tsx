@@ -225,6 +225,23 @@ function LoginForm() {
           </p>
         </div>
 
+        {/* Checkout login notice */}
+        {searchParams.get('reason') === 'checkout_login_required' && !error && (
+          <div style={{
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1d4ed8',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            fontSize: '13px',
+            fontWeight: 600,
+            marginBottom: '18px',
+            lineHeight: '1.5',
+          }}>
+            Vui lòng đăng nhập tài khoản PCHub để tiếp tục đặt hàng và thanh toán.
+          </div>
+        )}
+
         {/* Error Alert */}
         {error && (
           <div style={{
