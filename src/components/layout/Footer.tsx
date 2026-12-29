@@ -1,10 +1,44 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { MapPin, Phone, Mail, Clock, ArrowRight } from 'lucide-react';
 
 export default function Footer() {
+  const [contact, setContact] = useState({
+    hotline: '0322323233',
+    hotlineDisplay: '0322 323 233',
+    zalo: '0333 333 333',
+    zaloDigits: '0333333333',
+    email: 'support@pchub.vn',
+    address: 'Số 06, Trần Văn Ơn, Phường Phú Lợi, TP Hồ Chí Minh',
+    opening_hours: '8:00 – 21:30 (Thứ 2 – Chủ nhật)',
+    facebook_url: 'https://facebook.com/pchub.vn',
+    youtube_url: 'https://youtube.com/@pchub-vn',
+    tiktok_url: 'https://tiktok.com/@pchub.vn',
+  });
+
+  useEffect(() => {
+    fetch('/api/contact-buttons')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success) {
+          setContact((prev) => ({
+            hotline: data.hotline || prev.hotline,
+            hotlineDisplay: data.hotlineDisplay || data.hotline || prev.hotlineDisplay,
+            zalo: data.zalo || prev.zalo,
+            zaloDigits: data.zaloDigits || String(data.zalo || prev.zaloDigits).replace(/[^\d+]/g, ''),
+            email: data.email || prev.email,
+            address: data.address || prev.address,
+            opening_hours: data.opening_hours || prev.opening_hours,
+            facebook_url: data.facebook_url || prev.facebook_url,
+            youtube_url: data.youtube_url || prev.youtube_url,
+            tiktok_url: data.tiktok_url || prev.tiktok_url,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
   return (
     <footer style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#94a3b8' }}>
 
@@ -29,10 +63,10 @@ export default function Footer() {
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {[
-                { icon: MapPin, text: 'Số 06, Trần Văn Ơn, Phường Phú Lợi, TP Hồ Chí Minh' },
-                { icon: Phone, text: '0322 323 233 (Hotline 8:00 – 21:30 hàng ngày)' },
-                { icon: Mail, text: 'support@pchub.vn' },
-                { icon: Clock, text: 'Mở cửa: 8:00 – 21:30 (Thứ 2 – Chủ nhật)' },
+                { icon: MapPin, text: contact.address },
+                { icon: Phone, text: `${contact.hotlineDisplay} (Hotline ${contact.opening_hours})` },
+                { icon: Mail, text: contact.email },
+                { icon: Clock, text: `Mở cửa: ${contact.opening_hours}` },
               ].map(({ icon: Icon, text }) => (
                 <div key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px' }}>
                   <Icon size={13} style={{ color: '#3b82f6', marginTop: '2px', flexShrink: 0 }} />
@@ -49,17 +83,17 @@ export default function Footer() {
               <li>
                 <div style={{ fontSize: '12.5px', color: '#e2e8f0', fontWeight: 600 }}>Showroom & Trung Tâm Kỹ Thuật</div>
                 <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px', lineHeight: 1.5 }}>
-                  Số 06, Trần Văn Ơn, Phường Phú Lợi, TP Hồ Chí Minh
+                  {contact.address}
                 </div>
               </li>
               <li>
                 <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                  📞 Hotline: <a href="tel:0322323233" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 700 }}>0322 323 233</a>
+                  Hotline: <a href={`tel:${contact.hotline}`} style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 700 }}>{contact.hotlineDisplay}</a>
                 </div>
               </li>
               <li>
                 <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-                  💬 Zalo: <a href="https://zalo.me/0333333333" target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 700 }}>0333 333 333</a>
+                  Zalo: <a href={`https://zalo.me/${contact.zaloDigits}`} target="_blank" rel="noopener noreferrer" style={{ color: '#38bdf8', textDecoration: 'none', fontWeight: 700 }}>{contact.zalo}</a>
                 </div>
               </li>
               <li>
@@ -213,10 +247,10 @@ export default function Footer() {
           {/* Social icons */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {[
-              { label: 'f', name: 'Facebook', href: 'https://facebook.com/pchub' },
-              { label: '▶', name: 'YouTube', href: 'https://youtube.com/pchub' },
-              { label: '◎', name: 'Instagram', href: 'https://instagram.com/pchub' },
-            ].map(({ label, name, href }) => (
+              { label: 'f', name: 'Facebook', href: contact.facebook_url },
+              { label: '▶', name: 'YouTube', href: contact.youtube_url },
+              { label: '♪', name: 'TikTok', href: contact.tiktok_url },
+            ].filter((s) => Boolean(s.href)).map(({ label, name, href }) => (
               <a key={href} href={href} target="_blank" rel="noreferrer" style={{
                 width: '30px',
                 height: '30px',

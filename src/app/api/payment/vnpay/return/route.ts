@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getVnpayResponseMessage, verifyVnpayParams } from '@/lib/vnpay';
+import { getRuntimeApiKeys } from '@/lib/runtime-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +9,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
-  const { isValid, params } = verifyVnpayParams(searchParams);
+  const runtimeKeys = await getRuntimeApiKeys();
+  const { isValid, params } = verifyVnpayParams(searchParams, { hashSecret: runtimeKeys.vnp_hash_secret });
 
   const orderRef = params.vnp_TxnRef || '';
   const responseCode = params.vnp_ResponseCode || '99';

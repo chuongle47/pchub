@@ -1,10 +1,8 @@
 import React from 'react';
-import { createAdminClient as createClient } from '@/lib/supabase/admin';
-import {
-  SettingsManagement,
-  StaffMember,
-} from '@/components/admin/settings/SettingsManagement';
-import { GeneralSettingsData, SeoSettingsData } from '@/lib/actions/admin-settings';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { SettingsManagement } from '@/components/admin/settings/SettingsManagement';
+import { ContactSettingsData, ApiKeysSettingsData } from '@/lib/actions/admin-settings';
+import { getDefaultContactInfo } from '@/lib/runtime-settings';
 
 export const revalidate = 0;
 
@@ -13,47 +11,57 @@ export const metadata = {
 };
 
 export default async function AdminSettingsPage() {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
-  const [{ data: settingsData }, { data: staffData }] = await Promise.all([
-    supabase.from('settings').select('*').in('key', ['general', 'seo']),
-    supabase
-      .from('profiles')
-      .select('id, email, full_name, role, avatar_url, created_at')
-      .in('role', ['admin', 'manager', 'editor', 'support'])
-      .order('created_at', { ascending: false }),
-  ]);
+  const { data: settingsData } = await supabase
+    .from('settings')
+    .select('key, value')
+    .in('key', ['general', 'api_keys']);
 
   const generalRow = (settingsData || []).find((s) => s.key === 'general');
-  const seoRow = (settingsData || []).find((s) => s.key === 'seo');
+  const apiKeysRow = (settingsData || []).find((s) => s.key === 'api_keys');
 
-  const defaultGeneral: GeneralSettingsData = {
-    store_name: 'PCHub - High Performance PC Store',
-    hotline: '1900 6868',
-    zalo: '0988 888 888',
-    email: 'support@pchub.vn',
-    address: 'Tầng 5, Tòa nhà Tech Tower, Cầu Giấy, Hà Nội',
-    opening_hours: '08:30 - 21:30 hàng ngày',
-    logo_url: '',
-    facebook_url: 'https://facebook.com/pchub.vn',
-    tiktok_url: 'https://tiktok.com/@pchub.vn',
-    youtube_url: 'https://youtube.com/@pchub-vn',
-    maintenance_mode: false,
+  const defaultContact = getDefaultContactInfo();
+  const generalVal =
+    generalRow?.value && typeof generalRow.value === 'object'
+      ? (generalRow.value as Record<string, any>)
+      : {};
+
+  const initialContact: ContactSettingsData = {
+    hotline: String(generalVal.hotline || '').trim() || defaultContact.hotline,
+    zalo: String(generalVal.zalo || '').trim() || defaultContact.zalo,
+    email: String(generalVal.email || '').trim() || defaultContact.email,
+    address: String(generalVal.address || '').trim() || defaultContact.address,
+    opening_hours: String(generalVal.opening_hours || '').trim() || defaultContact.opening_hours,
+    facebook_url: String(generalVal.facebook_url || '').trim() || defaultContact.facebook_url,
+    tiktok_url: String(generalVal.tiktok_url || '').trim() || defaultContact.tiktok_url,
+    youtube_url: String(generalVal.youtube_url || '').trim() || defaultContact.youtube_url,
   };
 
-  const defaultSeo: SeoSettingsData = {
-    site_title: 'PCHub - Chuyên Linh Kiện PC & Build Máy Tính Chuyên Nghiệp',
-    site_description:
-      'Cửa hàng linh kiện máy tính, build PC gaming, đồ họa chính hãng, kiểm tra tương thích AI thông minh, bảo hành tận tâm.',
-    keywords: 'build pc, linh kiện máy tính, rtx 4090, ryzen 7, core i7, pchub',
-    og_image_url: '',
+  const apiVal =
+    apiKeysRow?.value && typeof apiKeysRow.value === 'object'
+      ? (apiKeysRow.value as Record<string, any>)
+      : {};
+
+  const initialApiKeys: ApiKeysSettingsData = {
+    gemini_api_key: String(apiVal.gemini_api_key || ''),
+    resend_api_key: String(apiVal.resend_api_key || ''),
+    vnp_tmn_code: String(apiVal.vnp_tmn_code || ''),
+    vnp_hash_secret: String(apiVal.vnp_hash_secret || ''),
+    vnp_url: String(apiVal.vnp_url || '') || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+  };
+
+  const envStatus = {
+    hasEnvGemini: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+    hasEnvResend: Boolean((process.env.RESEND_API_KEY || '').trim()),
+    hasEnvVnpay: Boolean((process.env.VNP_TMN_CODE || '').trim() && (process.env.VNP_HASH_SECRET || '').trim()),
   };
 
   return (
     <SettingsManagement
-      initialGeneral={(generalRow?.value as GeneralSettingsData) || defaultGeneral}
-      initialSeo={(seoRow?.value as SeoSettingsData) || defaultSeo}
-      initialStaff={(staffData as StaffMember[]) || []}
+      initialContact={initialContact}
+      initialApiKeys={initialApiKeys}
+      envStatus={envStatus}
     />
   );
 }

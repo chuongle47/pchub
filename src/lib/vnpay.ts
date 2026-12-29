@@ -1,7 +1,15 @@
 import crypto from 'crypto';
 
-export function isVnpayConfigured(): boolean {
-  return Boolean(process.env.VNP_TMN_CODE && process.env.VNP_HASH_SECRET);
+export interface VnpayConfig {
+  tmnCode?: string;
+  hashSecret?: string;
+  vnpUrl?: string;
+}
+
+export function isVnpayConfigured(config?: VnpayConfig): boolean {
+  const tmn = (config?.tmnCode ?? process.env.VNP_TMN_CODE ?? '').trim();
+  const secret = (config?.hashSecret ?? process.env.VNP_HASH_SECRET ?? '').trim();
+  return Boolean(tmn && secret);
 }
 
 function formatVnpayDate(date: Date): string {
@@ -36,10 +44,11 @@ export function createVnpayPaymentUrl(opts: {
   ipAddr: string;
   returnUrl: string;
   bankCode?: string;
+  config?: VnpayConfig;
 }): string {
-  const tmnCode = process.env.VNP_TMN_CODE!;
-  const secretKey = process.env.VNP_HASH_SECRET!;
-  const vnpUrl = process.env.VNP_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+  const tmnCode = (opts.config?.tmnCode ?? process.env.VNP_TMN_CODE ?? '').trim();
+  const secretKey = (opts.config?.hashSecret ?? process.env.VNP_HASH_SECRET ?? '').trim();
+  const vnpUrl = (opts.config?.vnpUrl ?? process.env.VNP_URL ?? 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html').trim();
 
   const now = new Date();
   const expire = new Date(now.getTime() + 15 * 60 * 1000);
@@ -71,11 +80,11 @@ export function createVnpayPaymentUrl(opts: {
   return `${vnpUrl}?${signData}&vnp_SecureHash=${secureHash}`;
 }
 
-export function verifyVnpayParams(query: URLSearchParams): {
+export function verifyVnpayParams(query: URLSearchParams, config?: VnpayConfig): {
   isValid: boolean;
   params: Record<string, string>;
 } {
-  const secretKey = process.env.VNP_HASH_SECRET;
+  const secretKey = (config?.hashSecret ?? process.env.VNP_HASH_SECRET ?? '').trim();
   const rawParams: Record<string, string> = {};
   query.forEach((value, key) => {
     rawParams[key] = value;

@@ -27,6 +27,21 @@ export default function Navbar() {
   const pathname = usePathname();
   const [searchVal, setSearchVal] = useState('');
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [hotlineInfo, setHotlineInfo] = useState({ href: '0322323233', display: '0322 323 233' });
+
+  useEffect(() => {
+    fetch('/api/contact-buttons')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && (data.hotlineDisplay || data.hotline)) {
+          setHotlineInfo({
+            href: data.hotline || '0322323233',
+            display: data.hotlineDisplay || data.hotline || '0322 323 233',
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Cart & UI Store State
   const cartItems = useCartStore((s) => s.items);
@@ -89,7 +104,7 @@ export default function Navbar() {
           alignItems: 'center',
           justifyContent: 'space-between',
         }}>
-          <span>🚚 Miễn phí giao hàng đơn từ 500K · Hotline: <a href="tel:0322323233" style={{ color: '#38bdf8', fontWeight: 700, textDecoration: 'none' }}>0322 323 233</a></span>
+          <span>🚚 Miễn phí giao hàng đơn từ 500K · Hotline: <a href={`tel:${hotlineInfo.href}`} style={{ color: '#38bdf8', fontWeight: 700, textDecoration: 'none' }}>{hotlineInfo.display}</a></span>
           <span className="top-bar-secondary">✅ Bảo hành chính hãng 36 tháng · 🔄 Đổi trả 7 ngày dễ dàng</span>
         </div>
       </div>

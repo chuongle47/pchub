@@ -51,9 +51,25 @@ export default function ContactPage() {
         .then(data => {
           if (data && data.success && Array.isArray(data.buttons)) {
             setButtons(data.buttons);
-            if (data.hotline) setConfig(c => ({ ...c, hotline: data.hotline, hotlineDisplay: data.hotlineDisplay || data.hotline }));
-            if (data.zalo) setConfig(c => ({ ...c, zalo: data.zalo }));
-            if (data.address) setConfig(c => ({ ...c, address: data.address }));
+            setConfig((c) => ({
+              ...c,
+              hotline: data.hotline || c.hotline,
+              hotlineDisplay: data.hotlineDisplay || data.hotline || c.hotlineDisplay,
+              zalo: data.zalo || c.zalo,
+              email: data.email || c.email,
+              address: data.address || c.address,
+              workingHours: data.opening_hours || c.workingHours,
+              showrooms: c.showrooms.map((sr, idx) =>
+                idx === 0
+                  ? {
+                      ...sr,
+                      address: data.address || sr.address,
+                      phone: data.hotlineDisplay || data.hotline || sr.phone,
+                      hours: data.opening_hours || sr.hours,
+                    }
+                  : sr
+              ),
+            }));
           }
         })
         .catch(() => {});

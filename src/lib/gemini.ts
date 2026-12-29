@@ -40,11 +40,20 @@ export function getGeminiApiKey(): string {
   return process.env.GEMINI_API_KEY || '';
 }
 
+export async function getEffectiveGeminiApiKey(): Promise<string> {
+  try {
+    const keys = await getRuntimeApiKeys();
+    if (keys.gemini_api_key) return keys.gemini_api_key;
+  } catch {}
+  return getGeminiApiKey();
+}
+
 export interface ChatMessage {
   role: 'user' | 'model' | 'assistant';
   content: string;
 }
 
+import { getRuntimeApiKeys } from './runtime-settings';
 import {
   parseUserHardwareIntent,
   ParsedUserIntent,
@@ -261,7 +270,7 @@ export async function askGeminiPCHubAdvisor(
   preParsedIntent?: ParsedUserIntent,
   adminCustomPromptOrOpts?: string | AdvisorContextOptions
 ): Promise<AdvisorReplyResult> {
-  const apiKey = getGeminiApiKey();
+  const apiKey = await getEffectiveGeminiApiKey();
   const intent = preParsedIntent || parseUserHardwareIntent(message);
   const opts: AdvisorContextOptions =
     typeof adminCustomPromptOrOpts === 'string'
@@ -2901,7 +2910,7 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
     };
   }
 
-  const apiKey = getGeminiApiKey();
+  const apiKey = await getEffectiveGeminiApiKey();
   if (!apiKey) {
     return generateLocalFallbackReport(selected);
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createVnpayPaymentUrl, isVnpayConfigured } from '@/lib/vnpay';
+import { getRuntimeApiKeys } from '@/lib/runtime-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +53,14 @@ export async function POST(request: NextRequest) {
       ? `${forwardedProto || 'https'}://${forwardedHost}`
       : urlObj.origin;
 
-    if (isVnpayConfigured()) {
+    const runtimeKeys = await getRuntimeApiKeys();
+    const vnpConfig = {
+      tmnCode: runtimeKeys.vnp_tmn_code,
+      hashSecret: runtimeKeys.vnp_hash_secret,
+      vnpUrl: runtimeKeys.vnp_url,
+    };
+
+    if (isVnpayConfigured(vnpConfig)) {
       const forwardedFor = request.headers.get('x-forwarded-for');
       const ipAddr = forwardedFor ? forwardedFor.split(',')[0].trim() : '127.0.0.1';
       const returnUrl = `${origin}/api/payment/vnpay/return`;
@@ -64,6 +72,7 @@ export async function POST(request: NextRequest) {
         ipAddr,
         returnUrl,
         bankCode,
+        config: vnpConfig,
       });
 
       return NextResponse.json({
