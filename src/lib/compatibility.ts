@@ -549,11 +549,24 @@ export function checkBuild(items: CatalogProduct[], compatRules?: CompatRuleRow[
   if (storage && mainboard) {
     const mbSpecs = normalizeSpecsObj(mainboard.specs);
     const storTxt = getSpecText(storage);
-    const isNvme = /NVME|PCIe|M\.2/i.test(storTxt);
+    const isNvme = /NVME|PCIe|M\.2/i.test(storTxt) && !/SATA|870 EVO|3D NAND SATA/i.test(storage.name || '');
     if (mbSpecs.m2_slots && isNvme) {
       passed.push(`Ổ cứng M.2 NVMe tương thích khe M.2 trên Mainboard (${mbSpecs.m2_slots} khe M.2).`);
     } else {
       passed.push(`Chuẩn giao tiếp ổ cứng (${isNvme ? 'M.2 NVMe PCIe' : 'SATA III'}) tương thích với Mainboard.`);
+    }
+  }
+
+  // 7. Required Core Slots Assertion: a full build (>=4 components) missing CPU or Mainboard or RAM cannot score 100/100%!
+  if (validItems.length >= 4) {
+    if (!cpu && mainboard) {
+      errors.push('Cấu hình đang THIẾU CPU (vi xử lý) — không thể hoạt động hoặc đạt chuẩn tương thích.');
+    }
+    if (!mainboard && cpu) {
+      errors.push('Cấu hình đang THIẾU Mainboard (bo mạch chủ) — không thể lắp đặt hệ thống.');
+    }
+    if (!ram) {
+      errors.push('Cấu hình đang THIẾU RAM (bộ nhớ trong) — hệ thống không thể khởi động.');
     }
   }
 
@@ -802,25 +815,39 @@ export function buildUserStateSummary(
       .replace(/\blap\s*trinh\b/gi, 'lập trình')
       .replace(/\bdung\s*phim\b/gi, 'dựng phim');
     const standalonePartTurn = isStandalonePartOrComparisonTurn(low);
+    const isFreshNewBuildTurn =
+      !standalonePartTurn &&
+      /\b(build|lên cấu hình|tư vấn cấu hình|tư vấn pc|dàn máy|cho mình cấu hình|mình muốn build)\b/i.test(low) &&
+      !/\b(cấu hình trên|bộ trên|đổi sang|thay sang|nâng cấp từ|như trên)\b/i.test(low);
 
     // Only treat price as a full-PC build budget when the turn is NOT a single-part / comparison price query!
+    let turnFoundBudget: number | undefined = undefined;
     if (!standalonePartTurn) {
-      const foundBudget = extractBudgetFromText(low);
-      if (foundBudget) {
-        if (budget && budget !== foundBudget) previousBudget = budget;
-        budget = foundBudget;
+      turnFoundBudget = extractBudgetFromText(low);
+      if (turnFoundBudget) {
+        if (budget && budget !== turnFoundBudget) previousBudget = budget;
+        budget = turnFoundBudget;
       }
     }
 
+    // If the user starts a brand-new build with a new budget, clear stale workload & brand preferences from unrelated older turns!
+    if (isFreshNewBuildTurn && turnFoundBudget) {
+      workload = undefined;
+      preferredCpuBrand = undefined;
+      preferredBrands.clear();
+      avoidedBrands.clear();
+    }
+
     if (/blender|3ds\s*max|v-?ray|unreal|sketchup|lumion|enscape|3d|render/i.test(low)) workload = 'Đồ họa 3D / Render';
-    else if (/premiere|davinci|after\s*effects|dựng\s*phim|video/i.test(low)) workload = 'Dựng video / Motion Graphics';
-    else if (/\bai\b|llm|machine learning|học máy|cuda|deep learning/i.test(low)) workload = 'AI / Machine Learning';
+    else if (/premiere|davinci|after\s*effects|dựng\s*phim|edit\s*video|video/i.test(low)) workload = 'Dựng video / Motion Graphics';
+    else if (/\bai\b|llm|stable\s*diffusion|machine learning|học máy|cuda|deep learning/i.test(low)) workload = 'AI / Machine Learning';
     else if (/photoshop|illustrator|2d|đồ họa/i.test(low)) workload = 'Đồ họa 2D';
-    else if (/docker|máy ảo|android|lập trình|code|dev/i.test(low)) workload = 'Lập trình / Dev';
+    else if (/docker|máy ảo|android\s*studio|lập trình|cntt|\bcode\b|\bdev\b/i.test(low)) workload = 'Lập trình / Dev';
+    else if (/stream|obs|vtuber/i.test(low)) workload = 'Streaming / OBS';
     else if (/python|pandas|data|dữ liệu|nas|lưu trữ|server/i.test(low)) workload = 'Dữ liệu / NAS / Máy chủ';
     else if (/văn phòng|học tập|kế toán|excel|word|nhẹ/i.test(low)) workload = 'Văn phòng / Học tập';
     else if (/làm\s*việc|workstation|công\s*việc|đa\s*nhiệm/i.test(low)) workload = 'Làm việc chuyên nghiệp / Đa nhiệm';
-    else if (/valorant|cs2|lol|lmht|dota|esports|aaa|game|gaming|chơi game|stream/i.test(low)) workload = 'Gaming';
+    else if (/valorant|cs2|lol|lmht|dota|esports|aaa|game|gaming|chơi game/i.test(low)) workload = 'Gaming';
 
     for (const sw of [
       'Valorant',
@@ -842,6 +869,8 @@ export function buildUserStateSummary(
       'Photoshop',
       'Illustrator',
       'Docker',
+      'Android Studio',
+      'OBS',
       'Python',
       'Excel',
       'LLM',
@@ -852,8 +881,8 @@ export function buildUserStateSummary(
     const monMatch = turn.match(/(4k|1440p|2k|1080p|full\s*hd|60hz|120hz|144hz|165hz|240hz|360hz)/gi);
     if (monMatch) monitor = Array.from(new Set(monMatch.map((x) => x.toUpperCase()))).join(' ');
 
-    if (/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^.\n]{0,60}/i.test(low)) {
-      const m = turn.match(/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^.\n]{0,60}/i);
+    if (/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^,.\n]{0,60}/i.test(low)) {
+      const m = turn.match(/(?:đã có|có sẵn|tái sử dụng|dùng lại|giữ lại)[^,.\n]{0,60}/i);
       if (m) reusableParts.add(m[0].trim());
     }
 
@@ -866,10 +895,10 @@ export function buildUserStateSummary(
       );
 
     if (!mentionsBothCpuBrands && !isCompatTurn) {
-      if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:intel)/i.test(low)) {
+      if (/\b(intel|core i|core ultra)\b/i.test(low) && !/(né|tránh|không lấy|không dùng|không thích|bỏ)\s*(?:intel)/i.test(low)) {
         preferredCpuBrand = 'intel';
       }
-      if (/\b(amd|ryzen|athlon)\b/i.test(low) && !/(né|tránh|không lấy|không thích|bỏ)\s*(?:amd|ryzen)/i.test(low)) {
+      if (/\b(amd|ryzen|athlon)\b/i.test(low) && !/(né|tránh|không lấy|không dùng|không thích|bỏ)\s*(?:amd|ryzen)/i.test(low)) {
         preferredCpuBrand = 'amd';
       }
     }
@@ -879,6 +908,8 @@ export function buildUserStateSummary(
       if (avoidRe.test(low)) {
         avoidedBrands.add(b.toUpperCase());
         preferredBrands.delete(b.toUpperCase());
+        if (b === 'amd' && preferredCpuBrand === 'amd') preferredCpuBrand = 'intel';
+        if (b === 'intel' && preferredCpuBrand === 'intel') preferredCpuBrand = 'amd';
       } else if (!mentionsBothCpuBrands && new RegExp(`(?:thích|ưu tiên|chọn|lấy)\\s+${b}\\b`, 'i').test(low)) {
         preferredBrands.add(b.toUpperCase());
         avoidedBrands.delete(b.toUpperCase());

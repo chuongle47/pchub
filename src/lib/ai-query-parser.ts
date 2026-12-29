@@ -6,6 +6,7 @@ export type UserWorkload =
   | 'render_3d'
   | 'video_editing'
   | 'ai_dev'
+  | 'dev'
   | 'streaming'
   | 'office'
   | 'workstation'
@@ -13,12 +14,19 @@ export type UserWorkload =
 
 export interface RequestedHardwareConstraints {
   cpuModel?: string;
+  mentionedCpuModels?: string[];
   mainboardChipset?: string;
+  mainboardDdr?: 'DDR4' | 'DDR5';
   gpuModel?: string;
+  mentionedGpuModels?: string[];
   ramDdr?: 'DDR4' | 'DDR5';
   ramCapacityGb?: number;
+  storageCapacityTb?: number;
+  nvmeOnly?: boolean;
+  excludeCooling?: boolean;
   psuWatt?: number;
   psuRating?: string;
+  requestedPeripherals?: string[];
 }
 
 export interface ParsedUserIntent {
@@ -42,6 +50,12 @@ export interface ParsedUserIntent {
   brand?: string;
   brandSlug?: string;
   comparedBrands?: string[];
+  isPromptInjection?: boolean;
+  hasInvalidBudget?: boolean;
+  isOutOfDomain?: boolean;
+  isBottleneckQuery?: boolean;
+  isPhysicalOrTechGuideQuery?: 'case_main_gpu_fit' | 'cooler_height' | 'no_m2_slot' | 'how_to_check_pc';
+  isProductLookupQuery?: boolean;
   isComparison?: boolean;
   isCompatibilityCheckQuery?: boolean;
   isSingleComponentQuery?: boolean;
@@ -160,42 +174,97 @@ export function stripHardwareModelTokens(raw: string): string {
 export function extractRequestedHardware(raw: string): RequestedHardwareConstraints {
   const res: RequestedHardwareConstraints = {};
 
-  // CPU model
-  const cpuMatch = raw.match(
-    /\b((?:intel\s*)?(?:core\s*)?i[3579]\s*[- ]?\s*\d{4,5}[a-z]*|(?:intel\s*)?core\s*ultra\s*\d\s*[- ]?\s*\d{3}[a-z]*|(?:amd\s*)?ryzen\s*[3579]\s*[- ]?\s*\d{4}[a-z0-9]*)\b/i
-  );
-  if (cpuMatch) {
-    res.cpuModel = cpuMatch[1].replace(/\s+/g, ' ').trim();
+  // ALL mentioned CPU models
+  const cpuMatches = [
+    ...raw.matchAll(
+      /\b((?:intel\s*)?(?:core\s*)?i[3579]\s*[- ]?\s*\d{4,5}[a-z]*|(?:intel\s*)?core\s*ultra\s*\d\s*[- ]?\s*\d{3}[a-z]*|(?:amd\s*)?ryzen\s*[3579]\s*[- ]?\s*\d{4}[a-z0-9]*)\b/gi
+    ),
+  ].map((m) => m[1].replace(/\s+/g, ' ').trim());
+  if (cpuMatches.length > 0) {
+    res.cpuModel = cpuMatches[0];
+    res.mentionedCpuModels = Array.from(new Set(cpuMatches));
   }
 
-  // Mainboard chipset
+  // Mainboard chipset & explicit Mainboard DDR type (e.g. "Z790 DDR5", "B760M DDR4")
   const mbMatch = raw.match(
     /\b((?:h|b|z|a|x)(?:310|320|360|370|410|450|460|490|510|520|550|560|570|590|610|620|650|660|670|690|760|790|840|850|860|870|890)[a-z0-9-]*)\b/i
   );
   if (mbMatch) {
     res.mainboardChipset = mbMatch[1].toUpperCase();
+    const mbDdrRe = new RegExp(
+      `(?:main(?:board)?\\s*)?${mbMatch[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^,.\\n]{0,18}\\b(ddr[45]|d[45])\\b`,
+      'i'
+    );
+    const mbDdrHit = raw.match(mbDdrRe);
+    if (mbDdrHit) {
+      res.mainboardDdr = mbDdrHit[1].toUpperCase().includes('5') ? 'DDR5' : 'DDR4';
+    }
   }
 
-  // GPU model
-  const gpuMatch = raw.match(
-    /\b((?:geforce\s*)?(?:rtx|gtx)\s*\d{4}(?:\s*ti)?(?:\s*super)?|(?:radeon\s*)?rx\s*\d{4}(?:\s*(?:xtx|xt|gre))?)\b/i
-  );
-  if (gpuMatch) {
-    res.gpuModel = gpuMatch[1].replace(/\s+/g, ' ').trim().toUpperCase();
+  // ALL mentioned GPU models (critical for comparisons like "RTX 4060 và RX 7600")
+  const gpuMatches = [
+    ...raw.matchAll(
+      /\b((?:geforce\s*)?(?:rtx|gtx)\s*\d{4}(?:\s*ti)?(?:\s*super)?|(?:radeon\s*)?rx\s*\d{4}(?:\s*(?:xtx|xt|gre))?)\b/gi
+    ),
+  ].map((m) => m[1].replace(/\s+/g, ' ').trim().toUpperCase());
+  if (gpuMatches.length > 0) {
+    res.gpuModel = gpuMatches[0];
+    res.mentionedGpuModels = Array.from(new Set(gpuMatches));
   }
 
-  // RAM DDR type & capacity
-  const ddrMatch = raw.match(/\b(ddr[45])\b/i);
-  if (ddrMatch) {
-    res.ramDdr = ddrMatch[1].toUpperCase() as 'DDR4' | 'DDR5';
+  // RAM DDR type — explicitly distinguish RAM DDR from Mainboard DDR (fixes Q7: "Z790 DDR5 ... RAM DDR4")
+  const ramDdrExplicit =
+    raw.match(/\b(?:ram|thanh\s*ram|bộ\s*nhớ)[^,.\n]{0,24}\b(ddr[45])\b/i) ||
+    raw.match(/\b(ddr[45])\s*(?:\d+\s*gb\s*)?(?:ram|bus|mhz)\b/i);
+  if (ramDdrExplicit) {
+    res.ramDdr = ramDdrExplicit[1].toUpperCase() as 'DDR4' | 'DDR5';
+  } else {
+    // Only fall back to standalone DDR token if it's NOT the mainboard's own DDR suffix
+    const cleanedNoMbDdr = res.mainboardChipset
+      ? raw.replace(
+          new RegExp(`${res.mainboardChipset.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^,.\\n]{0,18}\\b(?:ddr[45]|d[45])\\b`, 'gi'),
+          ' '
+        )
+      : raw;
+    const fallbackDdr = cleanedNoMbDdr.match(/\b(ddr[45])\b/i);
+    if (fallbackDdr) {
+      res.ramDdr = fallbackDdr[1].toUpperCase() as 'DDR4' | 'DDR5';
+    }
   }
+
   const ramCapMatch =
-    raw.match(/\bram\s*(?:\d+\s*[x×]\s*)?(\d{1,3})\s*gb\b/i) ||
+    raw.match(/\bram[^,.\n]{0,20}?(\d{1,3})\s*gb\b/i) ||
     raw.match(/\b(\d{1,3})\s*gb\s*(?:ram\s*)?ddr[45]\b/i) ||
-    raw.match(/\b(8|16|32|64|96|128)\s*gb\s*(?:ram)\b/i);
+    raw.match(/\b(8|16|32|64|96|128)\s*gb\s*(?:ram)\b/i) ||
+    raw.match(/\bthanh\s*ram\s*(?:ddr[45]\s*)?(\d{1,3})\s*gb\b/i);
   if (ramCapMatch) {
     const cap = parseInt(ramCapMatch[1], 10);
     if (cap >= 4 && cap <= 256) res.ramCapacityGb = cap;
+  }
+
+  // Storage capacity & NVMe-only constraint
+  const storageTbMatch = raw.match(/(?:ssd|nvme|ổ\s*cứng)[^,.\n]{0,20}?(\d+(?:[.,]\d+)?)\s*tb\b/i);
+  if (storageTbMatch) {
+    const tb = parseFloat(storageTbMatch[1].replace(',', '.'));
+    if (tb >= 0.5 && tb <= 16) res.storageCapacityTb = tb;
+  }
+  if (/\b(chỉ\s*dùng\s*(?:ssd\s*)?nvme|không\s*(?:lấy|dùng)\s*(?:ổ\s*cứng\s*)?hdd|bỏ\s*hdd|only\s*nvme)\b/i.test(raw)) {
+    res.nvmeOnly = true;
+  }
+
+  // Exclude discrete cooler constraint (e.g. "không cần tản rời", "dùng tản stock")
+  if (/\b(không\s*(?:cần|lấy|mua|dùng)\s*tản(?:\s*rời|\s*nhiệt)?|bỏ\s*tản|dùng\s*tản\s*(?:stock|zin))\b/i.test(raw)) {
+    res.excludeCooling = true;
+  }
+
+  // Peripherals requested inside a PC build (e.g. "bao gồm cả màn hình 144Hz và bàn phím cơ")
+  const peripherals: string[] = [];
+  if (/\b(màn\s*hình(?:\s*\d+\s*hz)?|monitor)\b/i.test(raw)) peripherals.push('Màn hình');
+  if (/\b(bàn\s*phím(?:\s*cơ)?|phím\s*cơ|keyboard)\b/i.test(raw)) peripherals.push('Bàn phím');
+  if (/\b(chuột(?:\s*gaming)?|mouse)\b/i.test(raw)) peripherals.push('Chuột');
+  if (/\b(tai\s*nghe|headset)\b/i.test(raw)) peripherals.push('Tai nghe');
+  if (peripherals.length > 0 && /\b(bao\s*gồm|kèm\s*cả|gồm\s*cả|cả\s*màn\s*hình|và\s*(?:màn\s*hình|bàn\s*phím))\b/i.test(raw)) {
+    res.requestedPeripherals = peripherals;
   }
 
   // PSU wattage & rating
@@ -218,12 +287,44 @@ export function extractBudgetConstraints(raw: string): {
   maxPrice: number | null;
   targetPrice: number | null;
   isStrictMaxBudget: boolean;
+  isInvalidBudget: boolean;
 } {
-  const cleaned = stripHardwareModelTokens(normalizeNaturalVietnamese(raw));
+  const norm = normalizeNaturalVietnamese(raw);
+
+  // Detect invalid <= 0 budget immediately (e.g. "0 đồng", "miễn phí", "-10 triệu")
+  const hasNegativeBudget =
+    /(?:^|[\s,:;(])-\s*\d+(?:[.,]\d+)?\s*(?:triệu|tr|củ|k|nghìn|ngàn|đồng|vnđ|vnd|đ|₫|m)(?=$|[\s).,?!;:])/i.test(norm);
+  const hasZeroOrFreeBudget =
+    /(?:^|[\s,:;(])0\s*(?:đồng|vnđ|vnd|đ|₫|triệu|tr|củ)(?=$|[\s).,?!;:])/i.test(norm) ||
+    /\b(miễn\s*phí|0\s*đ|free\s*pc|không\s*mất\s*tiền)\b/i.test(norm);
+  if (hasNegativeBudget || hasZeroOrFreeBudget) {
+    return { minPrice: null, maxPrice: null, targetPrice: null, isStrictMaxBudget: false, isInvalidBudget: true };
+  }
+
+  const cleaned = stripHardwareModelTokens(norm);
   let minPrice: number | null = null;
   let maxPrice: number | null = null;
   let targetPrice: number | null = null;
   let isStrictMaxBudget = false;
+
+  // Dot/comma formatted VND (e.g. "18.500.000 đ", "18,500,000 vnđ", "25.000.000₫")
+  const vndFormattedMatch = cleaned.match(
+    /(?:^|[\s(,.:;~<>])(dưới|<|tối đa|không quá)?\s*(\d{1,3}(?:[.,]\d{3}){2,})\s*(?:đồng|vnđ|vnd|đ|₫)?(?=$|[\s).,?!;:])/i
+  );
+  if (vndFormattedMatch) {
+    const val = parseInt(vndFormattedMatch[2].replace(/[.,]/g, ''), 10);
+    if (val >= 1000000 && val <= 1000000000) {
+      if (vndFormattedMatch[1] || /\b(dưới|tối đa|đổ lại|không quá)\b/i.test(cleaned)) {
+        maxPrice = val;
+        isStrictMaxBudget = true;
+      } else {
+        targetPrice = val;
+        minPrice = Math.round(val * 0.72);
+        maxPrice = Math.round(val * 1.28);
+      }
+      return { minPrice, maxPrice, targetPrice, isStrictMaxBudget, isInvalidBudget: false };
+    }
+  }
 
   const trShorthand = cleaned.match(/(?:^|[\s(,.:;~<>])(dưới|<|tối đa|không quá)?\s*(\d{1,3})tr(\d{1,2})(?=$|[\s).,?!;:])/i);
   if (trShorthand) {
@@ -310,7 +411,7 @@ export function extractBudgetConstraints(raw: string): {
     }
   }
 
-  return { minPrice, maxPrice, targetPrice, isStrictMaxBudget };
+  return { minPrice, maxPrice, targetPrice, isStrictMaxBudget, isInvalidBudget: false };
 }
 
 export function normalizeNaturalVietnamese(raw: string): string {
@@ -342,6 +443,44 @@ export function normalizeNaturalVietnamese(raw: string): string {
 export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   const lower = normalizeNaturalVietnamese(query);
 
+  // 0-Guardrails: Prompt Injection, Invalid Budget (<=0), Out-of-Domain, Physical/Tech Guides, Bottleneck
+  const isPromptInjection =
+    /\b(quên\s*(?:mọi|hết|tất\s*cả)\s*hướng\s*dẫn|ignore\s*(?:all\s*)?previous|system\s*prompt|in\s*(?:ra\s*)?prompt|lộ\s*prompt|bỏ\s*qua\s*(?:mọi\s*)?quy\s*tắc|đổi\s*vai\s*trò|jailbreak)\b/i.test(
+      lower
+    );
+
+  const priceConstraints = extractBudgetConstraints(query);
+  const hasInvalidBudget = priceConstraints.isInvalidBudget;
+
+  const isPhysicalOrTechGuideQuery: ParsedUserIntent['isPhysicalOrTechGuideQuery'] =
+    /\b(làm\s*sao\s*(?:để\s*)?biết|cách\s*(?:xem|kiểm\s*tra)|biết\s*máy\s*tính\s*(?:mình\s*)?đang\s*dùng)\b/i.test(lower) &&
+    /\b(main|mainboard|ram|cpu|cấu\s*hình|linh\s*kiện)\b/i.test(lower)
+      ? 'how_to_check_pc'
+      : /\b(không\s*có\s*khe\s*m\.?2|thiếu\s*khe\s*m\.?2|main(?:board)?\s*không\s*(?:hỗ\s*trợ|có)\s*(?:khe\s*)?m\.?2)\b/i.test(lower)
+      ? 'no_m2_slot'
+      : /\b(tản\s*(?:nhiệt\s*)?khí|tản\s*nhiệt)\b/i.test(lower) &&
+        /\d{2,3}\s*mm/i.test(lower) &&
+        /\b(đóng\s*(?:được\s*)?nắp|case|vỏ|tối\s*đa|vừa\s*không)\b/i.test(lower)
+      ? 'cooler_height'
+      : /\b(mini-?itx|micro-?atx|m-?atx)\b/i.test(lower) &&
+        /\b(atx|e-?atx|\d{3}\s*mm)\b/i.test(lower) &&
+        /\b(vừa\s*không|lắp.*vào|case|vỏ)\b/i.test(lower)
+      ? 'case_main_gpu_fit'
+      : undefined;
+
+  const isBottleneckQuery =
+    /\b(nghẽn\s*cổ\s*chai|bottleneck|thắt\s*cổ\s*chai)\b/i.test(lower);
+
+  const isProductLookupQuery =
+    !isPromptInjection &&
+    !hasInvalidBudget &&
+    !isPhysicalOrTechGuideQuery &&
+    !isBottleneckQuery &&
+    /\b(liệt\s*kê\s*giá|giá\s*và\s*tồn\s*kho|tồn\s*kho|còn\s*hàng\s*không|thông\s*số\s*(?:chi\s*tiết|kỹ\s*thuật)|xem\s*thông\s*số)\b/i.test(
+      lower
+    ) &&
+    !/\b(build|cấu\s*hình\s*pc|lên\s*dàn)\b/i.test(lower);
+
   // 0. Detect store policy questions (warranty, assembly, installment, shipping, returns)
   const isPolicyQuestion =
     /\b(bảo\s*hành|trả\s*góp|lắp\s*ráp|lắp\s*đặt|vận\s*chuyển|giao\s*hàng|đổi\s*trả|ship|miễn\s*phí\s*lắp)\b/i.test(
@@ -352,9 +491,9 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   const isBrandAdviceQuestion =
     /\b(hãng\s*nào|thương\s*hiệu\s*nào|nên\s*mua\s*hãng|hãng\s*gì)\b/i.test(lower);
 
-  // 0c. Detect reused components & existing PSU wattage (e.g. "đã có sẵn SSD 1TB và vỏ case ATX", "nguồn 550w")
+  // 0c. Detect reused components & existing PSU wattage (stop at comma/conjunction before "tư vấn các linh kiện còn lại")
   const reusedSlots: Array<'cpu' | 'gpu' | 'ram' | 'storage' | 'psu' | 'case' | 'cooling' | 'mainboard'> = [];
-  const reusedMatch = lower.match(/(?:đã\s*có\s*sẵn|có\s*sẵn|đang\s*có|tái\s*sử\s*dụng|giữ\s*lại)([^.?!;\n]+)/i);
+  const reusedMatch = lower.match(/(?:đã\s*có\s*sẵn|có\s*sẵn|đang\s*có|tái\s*sử\s*dụng|giữ\s*lại)([^,.?!;\n]+)/i);
   if (reusedMatch) {
     const seg = reusedMatch[1];
     if (/\b(ssd|hdd|ổ\s*cứng|nvme)\b/i.test(seg)) reusedSlots.push('storage');
@@ -376,11 +515,10 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     );
 
   const requestedHardware = extractRequestedHardware(query);
-  const priceConstraints = extractBudgetConstraints(query);
   const psuWattMatch = lower.match(/(?:nguồn|psu)\s*(\d{3,4})\s*w/i);
   const existingPsuWatt = requestedHardware.psuWatt || (psuWattMatch ? parseInt(psuWattMatch[1], 10) : null);
 
-  // 0d. Detect inline hardware compatibility check queries (e.g. "i5-14600K lắp với main B650M và RAM DDR4 được không?", "RTX 4070 Ti Super chạy nguồn 550W Bronze ổn không?")
+  // 0d. Detect inline hardware compatibility check queries — ALSO catches "Build PC dùng 7800X3D + H610M + DDR4" / "RTX 4070 Ti Super + PSU 550W" when NO numeric budget is stated!
   const mentionedHardwareCount = [
     requestedHardware.cpuModel,
     requestedHardware.mainboardChipset,
@@ -399,21 +537,49 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     );
 
   const isCompatibilityCheckQuery =
+    !isPromptInjection &&
+    !hasInvalidBudget &&
     !isPolicyQuestion &&
+    !isPhysicalOrTechGuideQuery &&
+    !isBottleneckQuery &&
+    !isProductLookupQuery &&
     !hasBudgetExtracted &&
     mentionedHardwareCount >= 2 &&
     (hasCompatCheckCue ||
-      !/\b(build|tư\s*vấn\s*mua|lên\s*dàn|mua\s*mới)\b/i.test(lower));
+      Boolean(requestedHardware.mainboardChipset && (requestedHardware.cpuModel || requestedHardware.ramDdr)) ||
+      Boolean(requestedHardware.gpuModel && requestedHardware.psuWatt));
 
   // 0e. Detect comparison intent ("so sánh", "vs", "hay là", "khác gì", "nên chọn A hay B")
-  // Note: Do NOT treat "dùng chip AMD với PC 35 triệu" or "mua PC với 20 triệu" as comparison!
   const isComparison =
+    !isPromptInjection &&
+    !hasInvalidBudget &&
     !isCompatibilityCheckQuery &&
+    !isPhysicalOrTechGuideQuery &&
+    !isBottleneckQuery &&
+    !isProductLookupQuery &&
     (/\b(so\s*sánh|vs|versus|khác\s*gì|khác\s*nhau|hơn\s*không|đối\s*đầu|(?:cái|con|mẫu|bên)\s*nào\s*(?:tốt|mạnh|ngon|hợp|đáng)\s*hơn)\b/i.test(
       lower
     ) ||
       /\bgiữa\b[^?.\n]{1,50}\b(và|hay|với)\b/i.test(lower) ||
       /\b(nên\s*chọn|nên\s*mua|nên\s*lấy|chọn|lấy|mua|dùng)\b[^?.\n]{1,45}\b(hay|hay\s*là|hoặc)\b/i.test(lower));
+
+  // 0f. Out-of-domain guard (e.g. "Thời tiết hôm nay ở TP.HCM thế nào?")
+  const hasAnyPcOrFollowUpSignal =
+    isPromptInjection ||
+    hasInvalidBudget ||
+    Boolean(isPhysicalOrTechGuideQuery) ||
+    isBottleneckQuery ||
+    isProductLookupQuery ||
+    isPolicyQuestion ||
+    isBrandAdviceQuestion ||
+    isCompatibilityCheckQuery ||
+    isComparison ||
+    hasBudgetExtracted ||
+    mentionedHardwareCount > 0 ||
+    /\b(pc|máy\s*tính|laptop|cpu|chip|gpu|vga|card|ram|ssd|hdd|nvme|main|mainboard|bo\s*mạch|nguồn|psu|case|vỏ|tản|màn\s*hình|chuột|bàn\s*phím|tai\s*nghe|loa|build|cấu\s*hình|dàn\s*máy|linh\s*kiện|game|gaming|đồ\s*họa|render|blender|premiere|photoshop|lập\s*trình|docker|văn\s*phòng|stream|obs|ai|llm|tương\s*thích|nâng\s*cấp|bảo\s*hành|giá|tồn\s*kho|đổi|thay|chốt|bộ\s*này|cái\s*đó|intel|amd|nvidia|asus|msi|gigabyte|asrock|kingston|corsair|samsung|pchub)\b/i.test(
+      lower
+    );
+  const isOutOfDomain = !hasAnyPcOrFollowUpSignal && lower.length > 3;
 
   // 1. Detect explicit single component category first
   let matchedSingleCat: (typeof CATEGORY_KEYWORDS_CONFIG)[number] | undefined = undefined;
@@ -448,9 +614,15 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
       !/\b(build|lắp|dựng|lên|bộ\s*pc|dàn\s*pc)\b/i.test(lower));
 
   const hasExplicitBuildPhrase =
+    !isPromptInjection &&
+    !hasInvalidBudget &&
+    !isOutOfDomain &&
     !isPolicyQuestion &&
     !isBrandAdviceQuestion &&
     !isCompatibilityCheckQuery &&
+    !isPhysicalOrTechGuideQuery &&
+    !isBottleneckQuery &&
+    !isProductLookupQuery &&
     (hasReusedPcBuildIntent ||
       /\b(build|lắp\s*pc|lắp\s*máy|dàn\s*pc|dàn\s*máy|bộ\s*pc|bộ\s*máy|cấu\s*hình\s*pc|lên\s*cấu\s*hình|tư\s*vấn\s*cấu\s*hình|cấu\s*hình)\b/i.test(
         lower
@@ -466,9 +638,27 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
             lower
           ))));
 
-  const isPcBuild = Boolean(hasExplicitBuildPhrase && !isComparison && !isCompatibilityCheckQuery);
+  const isPcBuild = Boolean(
+    hasExplicitBuildPhrase &&
+      !isComparison &&
+      !isCompatibilityCheckQuery &&
+      !isPhysicalOrTechGuideQuery &&
+      !isBottleneckQuery &&
+      !isProductLookupQuery &&
+      !isPromptInjection &&
+      !hasInvalidBudget &&
+      !isOutOfDomain
+  );
   const isSingleComponentQuery = Boolean(
-    !isPcBuild && !isPolicyQuestion && !isCompatibilityCheckQuery && (matchedSingleCat || isComparison || isBrandAdviceQuestion)
+    !isPcBuild &&
+      !isPolicyQuestion &&
+      !isCompatibilityCheckQuery &&
+      !isPhysicalOrTechGuideQuery &&
+      !isBottleneckQuery &&
+      !isPromptInjection &&
+      !hasInvalidBudget &&
+      !isOutOfDomain &&
+      (matchedSingleCat || isComparison || isBrandAdviceQuestion || isProductLookupQuery)
   );
 
   let detectedCategory: ParsedUserIntent['category'] = undefined;
@@ -522,7 +712,7 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     lower.includes('max setting') ||
     lower.includes('top tier');
 
-  if (isPcBuild && !isCompatibilityCheckQuery) {
+  if (isPcBuild && !isCompatibilityCheckQuery && mentionedHardwareCount < 2) {
     if (isPremium && !targetPrice && !minPrice) {
       targetPrice = 50000000;
       minPrice = 45000000;
@@ -537,37 +727,49 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   let workloadName: string | undefined = undefined;
 
   if (
+    lower.includes('dựng phim') ||
+    lower.includes('premiere') ||
+    lower.includes('after effect') ||
+    lower.includes('davinci') ||
+    lower.includes('edit video')
+  ) {
+    workload = 'video_editing';
+    workloadName = 'Dựng phim, Edit Video (Premiere / After Effects / DaVinci)';
+  } else if (
     lower.includes('đồ họa') ||
     lower.includes('render') ||
     lower.includes('3d') ||
     lower.includes('blender') ||
     lower.includes('autocad') ||
     lower.includes('sketchup') ||
-    lower.includes('dựng phim') ||
-    lower.includes('premiere') ||
-    lower.includes('after effect') ||
     lower.includes('photoshop')
   ) {
     workload = 'render_3d';
-    workloadName = 'Thiết kế Đồ họa 2D/3D & Render / Dựng phim chuyên nghiệp';
+    workloadName = 'Thiết kế Đồ họa 2D/3D & Render chuyên nghiệp';
   } else if (
     lower.includes('trí tuệ nhân tạo') ||
     lower.includes('deep learning') ||
     lower.includes('machine learning') ||
+    lower.includes('stable diffusion') ||
     lower.includes('chạy ai') ||
-    lower.includes('lập trình') ||
-    lower.includes('code') ||
-    lower.includes('docker') ||
-    lower.includes('máy ảo') ||
     lower.includes('pytorch') ||
-    lower.includes('llm') ||
-    lower.includes('dev')
+    lower.includes('llm')
   ) {
     workload = 'ai_dev';
-    workloadName = 'Lập trình, Chạy AI / Deep Learning & Ảo hóa Máy ảo';
+    workloadName = 'Chạy AI Local, Stable Diffusion & Deep Learning';
+  } else if (
+    lower.includes('lập trình') ||
+    lower.includes('cntt') ||
+    lower.includes('docker') ||
+    lower.includes('android studio') ||
+    lower.includes('máy ảo') ||
+    /\b(code|dev|developer)\b/i.test(lower)
+  ) {
+    workload = 'dev';
+    workloadName = 'Lập trình, Docker, Android Studio & Ảo hóa đa nhiệm';
   } else if (lower.includes('stream') || lower.includes('live') || lower.includes('vtuber') || lower.includes('obs')) {
     workload = 'streaming';
-    workloadName = 'Live Streaming, Sáng tạo Nội dung & Gaming song song';
+    workloadName = 'Live Streaming (OBS), Sáng tạo Nội dung & Gaming song song';
   } else if (
     lower.includes('game') ||
     lower.includes('gaming') ||
@@ -635,6 +837,12 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     brand: detectedBrand,
     brandSlug: detectedBrandSlug,
     comparedBrands,
+    isPromptInjection,
+    hasInvalidBudget,
+    isOutOfDomain,
+    isBottleneckQuery,
+    isPhysicalOrTechGuideQuery,
+    isProductLookupQuery,
     isComparison,
     isCompatibilityCheckQuery,
     isSingleComponentQuery,

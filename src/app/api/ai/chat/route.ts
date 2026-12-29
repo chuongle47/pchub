@@ -359,9 +359,20 @@ export async function POST(request: NextRequest) {
     // Only treat a follow-up turn as modifying the previous PC build if the user explicitly uses a swap/modify verb
     // OR expresses a component preference ("muốn dùng chip amd", "dùng card nvidia", "lấy ram 32gb") right after seeing a PC build
     // AND is NOT asking a standalone comparison or general advisory question!
+    const isHardGuardrailTurn = Boolean(
+      currentIntent.isPromptInjection ||
+        currentIntent.hasInvalidBudget ||
+        currentIntent.isOutOfDomain ||
+        currentIntent.isPhysicalOrTechGuideQuery ||
+        currentIntent.isBottleneckQuery ||
+        currentIntent.isProductLookupQuery
+    );
+
     const isFollowUpBuildPreference =
+      !isHardGuardrailTurn &&
       hadPastBuild &&
       !currentIntent.isComparison &&
+      !currentIntent.isCompatibilityCheckQuery &&
       !currentIntent.isPolicyQuestion &&
       !currentIntent.isBrandAdviceQuestion &&
       /\b(muốn\s*dùng|dùng|chạy|xài|lấy|chọn|thích|ưu\s*tiên|đổi|thay|chuyển\s*sang|nâng|hạ|thêm|bớt|bỏ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(
@@ -370,6 +381,7 @@ export async function POST(request: NextRequest) {
       !/\b(tư\s*vấn\s*lẻ|mua\s*lẻ|giá\s*bao\s*nhiêu|có\s*những\s*mẫu\s*nào|liệt\s*kê)\b/i.test(lowerMessage);
 
     const isStandaloneQuestion =
+      isHardGuardrailTurn ||
       Boolean(currentIntent.isCompatibilityCheckQuery) ||
       Boolean(currentIntent.isComparison) ||
       Boolean(currentIntent.isPolicyQuestion) ||
@@ -415,7 +427,7 @@ export async function POST(request: NextRequest) {
     let inheritedMaxPrice = currentIntent.maxPrice;
     let inheritedTargetPrice = currentIntent.targetPrice;
 
-    if (!hasCurrentExplicitCat && !isCurrentExplicitBuild && Array.isArray(history)) {
+    if (!isHardGuardrailTurn && !hasCurrentExplicitCat && !isCurrentExplicitBuild && Array.isArray(history)) {
       for (let i = history.length - 1; i >= 0; i--) {
         const turn = history[i];
         const turnText = typeof turn.content === 'string' ? turn.content : typeof turn.text === 'string' ? turn.text : '';
@@ -552,8 +564,14 @@ export async function POST(request: NextRequest) {
       /build|cấu hình|lắp máy/i.test(lowerMessage) ||
       buildProductsResolved.length > 0;
 
+    const suppressProductCards = Boolean(
+      currentIntent.isPromptInjection || currentIntent.hasInvalidBudget || currentIntent.isOutOfDomain
+    );
+
     let recommendedProducts: any[] = [];
-    if (buildProductsResolved.length > 0) {
+    if (suppressProductCards) {
+      recommendedProducts = [];
+    } else if (buildProductsResolved.length > 0) {
       recommendedProducts = buildProductsResolved.slice(0, 8).map(mapRecommendedProduct);
     } else {
       const recScored = promptCatalogProducts

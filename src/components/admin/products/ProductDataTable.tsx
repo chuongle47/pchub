@@ -82,6 +82,12 @@ export function ProductDataTable({
 
   const totalPages = Math.ceil(totalCount / pageSize);
 
+  const buildPageHref = (targetPage: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('page', String(Math.max(1, Math.min(targetPage, Math.max(1, totalPages)))));
+    return `/admin/products?${params.toString()}`;
+  };
+
   const applyFilters = (overrides?: {
     q?: string;
     cat?: string;
@@ -615,20 +621,42 @@ export function ProductDataTable({
               Trang <span className="font-bold text-slate-800">{page}</span> / {totalPages} (Tổng số {totalCount} sản phẩm)
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Link
-                href={`/admin/products?page=${Math.max(page - 1, 1)}`}
+                href={buildPageHref(Math.max(page - 1, 1))}
                 className={`p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors ${
                   page <= 1 ? 'pointer-events-none opacity-40' : ''
                 }`}
+                aria-label="Trang trước"
               >
                 <ChevronLeft className="w-4 h-4" />
               </Link>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                .filter((pNum) => pNum === 1 || pNum === totalPages || Math.abs(pNum - page) <= 1)
+                .map((pNum, idx, arr) => {
+                  const showEllipsis = idx > 0 && pNum - arr[idx - 1] > 1;
+                  return (
+                    <React.Fragment key={pNum}>
+                      {showEllipsis && <span className="px-1 text-slate-400">…</span>}
+                      <Link
+                        href={buildPageHref(pNum)}
+                        className={`min-w-[32px] h-8 px-2 inline-flex items-center justify-center rounded-lg border text-xs font-semibold transition-colors ${
+                          pNum === page
+                            ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {pNum}
+                      </Link>
+                    </React.Fragment>
+                  );
+                })}
               <Link
-                href={`/admin/products?page=${Math.min(page + 1, totalPages)}`}
+                href={buildPageHref(Math.min(page + 1, totalPages))}
                 className={`p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm transition-colors ${
                   page >= totalPages ? 'pointer-events-none opacity-40' : ''
                 }`}
+                aria-label="Trang tiếp theo"
               >
                 <ChevronRight className="w-4 h-4" />
               </Link>
