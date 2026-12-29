@@ -321,9 +321,10 @@ ${compatReportText}
   }
 
   const candidateModels = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite-preview',
     'gemini-flash-lite-latest',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-3-flash-preview',
   ];
 
   const baseContents: any[] = [
@@ -989,7 +990,7 @@ function getSmartLocalAdvisorReply(
       (intent.workload === 'office' || /văn phòng|học tập|kế toán|excel|word|lướt web|êm ái|nhẹ nhàng/i.test(workloadCombined)) &&
       !isHeavyGpu &&
       budget <= 14000000 &&
-      !/\b(rtx|gtx|rx\s*\d|vga|card màn|chơi game|gaming)\b/i.test(workloadCombined);
+      !/\b(rtx|gtx|rx\s*\d|vga|card màn|chơi game|gaming|valorant|cs2|lol|lmht|pubg|dota)\b/i.test(workloadCombined);
 
     const isDesktopRamModule = (p: CatalogProduct) =>
       !/SO-?DIMM|LAPTOP|RDIMM|LRDIMM|ECC/i.test(`${p.name} ${JSON.stringify(p.specs || {})}`);
@@ -1828,9 +1829,10 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
   const prompt = buildCompatibilityPrompt(selected);
 
   const candidateModels = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite-preview',
     'gemini-flash-lite-latest',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-3-flash-preview',
   ];
 
   let lastError: any = null;
