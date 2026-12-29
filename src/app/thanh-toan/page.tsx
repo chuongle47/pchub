@@ -738,7 +738,7 @@ export default function CheckoutPage() {
                     </div>
 
                     <div>
-                      <label style={labelStyle}>Phường / Xã / Thị trấn <span style={{ color: '#ef4444' }}>*</span></label>
+                      <label style={labelStyle}>Phường / Xã / Đặc khu <span style={{ color: '#ef4444' }}>*</span></label>
                       <select
                         required
                         value={form.ward}
@@ -750,7 +750,7 @@ export default function CheckoutPage() {
                           cursor: !form.province ? 'not-allowed' : 'pointer'
                         }}
                       >
-                        <option value="">{form.province ? '-- Chọn Phường / Xã / Thị trấn --' : '-- Vui lòng chọn Tỉnh/TP trước --'}</option>
+                        <option value="">{form.province ? '-- Chọn Phường / Xã / Đặc khu --' : '-- Vui lòng chọn Tỉnh/TP trước --'}</option>
                         {getWardsForProvince(form.province).map(w => (
                           <option key={w} value={w}>{w}</option>
                         ))}
