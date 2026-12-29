@@ -44,7 +44,13 @@ export interface ChatMessage {
   content: string;
 }
 
-import { parseUserHardwareIntent, ParsedUserIntent, KNOWN_BRANDS_CONFIG } from './ai-query-parser';
+import {
+  parseUserHardwareIntent,
+  ParsedUserIntent,
+  RequestedHardwareConstraints,
+  extractBudgetConstraints,
+  KNOWN_BRANDS_CONFIG,
+} from './ai-query-parser';
 import {
   CatalogProduct,
   CheckBuildReport,
@@ -276,9 +282,9 @@ export async function askGeminiPCHubAdvisor(
 
   const verifiedAnchorSection =
     localVerifiedSeed?.verifiedBuildProducts &&
-    localVerifiedSeed.verifiedBuildProducts.length >= 4 &&
-    localVerifiedSeed.verifiedCompatReport &&
-    localVerifiedSeed.verifiedCompatReport.errors.length === 0
+      localVerifiedSeed.verifiedBuildProducts.length >= 4 &&
+      localVerifiedSeed.verifiedCompatReport &&
+      localVerifiedSeed.verifiedCompatReport.errors.length === 0
       ? `\n\n<VERIFIED_BUILD_REFERENCE>
 Hệ thống check_build đã dựng sẵn 1 cấu hình tương thích 100% (0 lỗi) từ kho PCHub sát ngân sách để bạn tham khảo hoặc tùy biến theo đúng câu hỏi của khách:
 ${localVerifiedSeed.verifiedBuildProducts.map((p) => `- [${p.id}] ${slotLabelVi(slotOfProduct(p))}: ${p.name} | ${formatVnd(p.price)} | ${formatSpecsSummary(p)}`).join('\n')}
@@ -410,8 +416,8 @@ ${compatReportText}
             verifiedBuildProducts && verifiedBuildProducts.length > 0
               ? verifiedBuildProducts.map((p) => String(p.id))
               : parsedActionIds.length > 0
-              ? parsedActionIds
-              : undefined,
+                ? parsedActionIds
+                : undefined,
         };
       }
     } catch {
@@ -453,6 +459,286 @@ function slotOfProduct(p: CatalogProduct): string {
   if (c.includes('bàn phím') || c.includes('keyboard')) return 'keyboard';
   if (c.includes('tai nghe') || c.includes('headset')) return 'headset';
   return 'other';
+}
+
+function inferCpuPlatform(cpuModel: string): { socket: string; supportedDdr: Array<'DDR4' | 'DDR5'>; label: string } | null {
+  const s = cpuModel.toUpperCase();
+  if (/CORE\s*ULTRA\s*[579]|\b2[468]5K?\b/.test(s)) {
+    return { socket: 'LGA1851', supportedDdr: ['DDR5'], label: cpuModel };
+  }
+  if (/I[3579]\s*[- ]?\s*1[234]\d{3}/.test(s) || /\b1[234]\d{3}[A-Z]*\b/.test(s)) {
+    return { socket: 'LGA1700', supportedDdr: ['DDR4', 'DDR5'], label: cpuModel };
+  }
+  if (/I[3579]\s*[- ]?\s*1[01]\d{3}/.test(s) || /\b1[01]\d{3}[A-Z]*\b/.test(s)) {
+    return { socket: 'LGA1200', supportedDdr: ['DDR4'], label: cpuModel };
+  }
+  if (/RYZEN\s*[3579]\s*[- ]?\s*[789]\d{3}/.test(s)) {
+    return { socket: 'AM5', supportedDdr: ['DDR5'], label: cpuModel };
+  }
+  if (/RYZEN\s*[3579]\s*[- ]?\s*[12345]\d{3}/.test(s)) {
+    return { socket: 'AM4', supportedDdr: ['DDR4'], label: cpuModel };
+  }
+  return null;
+}
+
+function inferMainboardPlatform(chipset: string, rawQuery: string): { socket: string; supportedDdr: Array<'DDR4' | 'DDR5'>; label: string } | null {
+  const c = chipset.toUpperCase();
+  const q = rawQuery.toUpperCase();
+  if (/^(A620|B650|B840|B850|X670|X870)/.test(c)) {
+    return { socket: 'AM5', supportedDdr: ['DDR5'], label: `Mainboard ${c}` };
+  }
+  if (/^(A320|A520|B450|B550|X570)/.test(c)) {
+    return { socket: 'AM4', supportedDdr: ['DDR4'], label: `Mainboard ${c}` };
+  }
+  if (/^(H810|B860|Z890)/.test(c)) {
+    return { socket: 'LGA1851', supportedDdr: ['DDR5'], label: `Mainboard ${c}` };
+  }
+  if (/^(H610|B660|B760|Z690|Z790)/.test(c)) {
+    const explicitD5 = new RegExp(`${c}[^,\\n]{0,20}\\b(D5|DDR5)\\b`, 'i').test(q);
+    const explicitD4 = new RegExp(`${c}[^,\\n]{0,20}\\b(D4|DDR4)\\b`, 'i').test(q);
+    const supportedDdr: Array<'DDR4' | 'DDR5'> = explicitD5 ? ['DDR5'] : explicitD4 ? ['DDR4'] : ['DDR4', 'DDR5'];
+    return { socket: 'LGA1700', supportedDdr, label: `Mainboard ${c}` };
+  }
+  if (/^(H410|B460|Z490|H510|B560|Z590)/.test(c)) {
+    return { socket: 'LGA1200', supportedDdr: ['DDR4'], label: `Mainboard ${c}` };
+  }
+  return null;
+}
+
+function inferGpuPowerRequirement(gpuModel: string, matchedGpu?: CatalogProduct | null): { tdp: number; minPsu: number; recPsu: number } {
+  const g = gpuModel.toUpperCase();
+  const sp = matchedGpu && typeof matchedGpu.specs === 'object' && matchedGpu.specs ? (matchedGpu.specs as Record<string, any>) : {};
+  const specTdp = Number(sp.tdp_watt || sp.tdp || 0);
+  const specRecPsu = Number(sp.recommended_psu_watt || sp.recommended_psu || 0);
+
+  let tdp = 200;
+  let minPsu = 650;
+  let recPsu = 650;
+
+  if (/5090/.test(g)) { tdp = 575; minPsu = 1000; recPsu = 1000; }
+  else if (/5080/.test(g)) { tdp = 360; minPsu = 850; recPsu = 850; }
+  else if (/5070\s*TI/.test(g)) { tdp = 300; minPsu = 750; recPsu = 750; }
+  else if (/4090/.test(g)) { tdp = 450; minPsu = 850; recPsu = 1000; }
+  else if (/4080/.test(g)) { tdp = 320; minPsu = 750; recPsu = 850; }
+  else if (/4070\s*TI/.test(g)) { tdp = 285; minPsu = 700; recPsu = 750; }
+  else if (/4070/.test(g)) { tdp = 220; minPsu = 650; recPsu = 650; }
+  else if (/4060\s*TI/.test(g)) { tdp = 165; minPsu = 550; recPsu = 600; }
+  else if (/4060/.test(g)) { tdp = 115; minPsu = 500; recPsu = 550; }
+  else if (/3090/.test(g)) { tdp = 350; minPsu = 850; recPsu = 850; }
+  else if (/3080/.test(g)) { tdp = 320; minPsu = 750; recPsu = 850; }
+  else if (/3070/.test(g)) { tdp = 220; minPsu = 650; recPsu = 650; }
+  else if (/7900\s*XTX/.test(g)) { tdp = 355; minPsu = 850; recPsu = 850; }
+  else if (/7900\s*XT/.test(g)) { tdp = 315; minPsu = 750; recPsu = 850; }
+  else if (/7800\s*XT/.test(g)) { tdp = 263; minPsu = 700; recPsu = 750; }
+  else if (/7700\s*XT/.test(g)) { tdp = 245; minPsu = 650; recPsu = 700; }
+  else if (/7600/.test(g)) { tdp = 165; minPsu = 550; recPsu = 550; }
+
+  return {
+    tdp: Math.max(tdp, specTdp),
+    minPsu: Math.max(minPsu, specRecPsu),
+    recPsu: Math.max(recPsu, specRecPsu),
+  };
+}
+
+function findMatchingCatalogItem(
+  inStockCatalog: CatalogProduct[],
+  slot: string,
+  modelKeyword?: string
+): CatalogProduct | null {
+  if (!modelKeyword) return null;
+  const kwClean = modelKeyword
+    .toLowerCase()
+    .replace(/\b(intel|core|amd|nvidia|geforce|radeon|mainboard|main)\b/gi, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!kwClean) return null;
+  const tokens = kwClean.split(' ').filter((t) => t.length >= 2);
+  const pool = inStockCatalog
+    .filter((p) => slotOfProduct(p) === slot && p.price > 0)
+    .sort((a, b) => a.price - b.price);
+
+  const exact = pool.find((p) => {
+    const n = p.name.toLowerCase().replace(/[-_]+/g, ' ');
+    return tokens.every((tk) => n.includes(tk));
+  });
+  return exact || null;
+}
+
+function evaluateInlineHardwareCompatibility(
+  req: RequestedHardwareConstraints,
+  inStockCatalog: CatalogProduct[],
+  rawQuery: string
+): AdvisorReplyResult | null {
+  const cpuInfo = req.cpuModel ? inferCpuPlatform(req.cpuModel) : null;
+  const mbInfo = req.mainboardChipset ? inferMainboardPlatform(req.mainboardChipset, rawQuery) : null;
+  const matchedCpu = findMatchingCatalogItem(inStockCatalog, 'cpu', req.cpuModel);
+  const matchedMb = findMatchingCatalogItem(inStockCatalog, 'mainboard', req.mainboardChipset);
+  const matchedGpu = findMatchingCatalogItem(inStockCatalog, 'gpu', req.gpuModel);
+
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const passed: string[] = [];
+  const replacementSuggestions: string[] = [];
+  const recommendedProducts: CatalogProduct[] = [];
+
+  // 1. CPU vs Mainboard Socket check
+  if (cpuInfo && mbInfo) {
+    if (cpuInfo.socket !== mbInfo.socket) {
+      errors.push(
+        `**Lệch Socket CPU – Mainboard:** **${cpuInfo.label}** dùng **Socket ${cpuInfo.socket}**, trong khi **${mbInfo.label}** dùng **Socket ${mbInfo.socket}**. Hai chuẩn chân cắm khác nhau hoàn toàn nên **không thể lắp vật lý với nhau**.`
+      );
+    } else {
+      passed.push(`Socket CPU (${cpuInfo.socket}) và ${mbInfo.label} (${mbInfo.socket}) khớp chuẩn.`);
+    }
+  }
+
+  // 2. Mainboard / CPU vs RAM DDR check
+  if (req.ramDdr) {
+    if (mbInfo && !mbInfo.supportedDdr.includes(req.ramDdr)) {
+      errors.push(
+        `**Không tương thích chuẩn RAM:** **${mbInfo.label}** (Socket ${mbInfo.socket}) chỉ hỗ trợ duy nhất **RAM ${mbInfo.supportedDdr.join('/')}**, **không lắp được RAM ${req.ramDdr}** (khác rãnh chân cắm vật lý và chuẩn điện áp).`
+      );
+    } else if (cpuInfo && !cpuInfo.supportedDdr.includes(req.ramDdr)) {
+      errors.push(
+        `**Không tương thích chuẩn RAM với CPU:** **${cpuInfo.label}** (${cpuInfo.socket}) chỉ hỗ trợ **${cpuInfo.supportedDdr.join('/')}**, không chạy được với **RAM ${req.ramDdr}**.`
+      );
+    } else if (mbInfo || cpuInfo) {
+      passed.push(`Chuẩn **RAM ${req.ramDdr}** tương thích với nền tảng đã nêu.`);
+    }
+  }
+
+  // 3. GPU + PSU Wattage check
+  if (req.gpuModel && req.psuWatt) {
+    const gpuPower = inferGpuPowerRequirement(req.gpuModel, matchedGpu);
+    const estSysPeak = gpuPower.tdp + 180;
+    const ratingText = req.psuRating ? ` 80 Plus ${req.psuRating}` : '';
+    if (req.psuWatt < gpuPower.minPsu) {
+      const deficit = gpuPower.recPsu - req.psuWatt;
+      errors.push(
+        `**Thiếu công suất nguồn (Nguy cơ sập nguồn cao):** **${req.gpuModel}** có TDP riêng khoảng **~${gpuPower.tdp}W** (tổng hệ thống tải nặng ~**${estSysPeak}W** kèm xung tải đỉnh thoáng qua / transient spike), yêu cầu nguồn tối thiểu **${gpuPower.minPsu}W** (khuyến nghị **${gpuPower.recPsu}W**). Lắp với **PSU ${req.psuWatt}W${ratingText}** bị thiếu hụt khoảng **${deficit}W**, rất dễ **kích hoạt bảo vệ quá dòng/quá tải (OPP/OCP) gây sập nguồn đột ngột khi chơi game/render**, sụt áp đường 12V và tiềm ẩn rủi ro hư hại linh kiện.`
+      );
+      const suggestedPsus = inStockCatalog
+        .filter((p) => {
+          if (slotOfProduct(p) !== 'psu' || p.price <= 0) return false;
+          const w = extractWattage(p) || 0;
+          return w >= gpuPower.recPsu && w <= gpuPower.recPsu + 150;
+        })
+        .sort((a, b) => a.price - b.price)
+        .slice(0, 3);
+
+      if (suggestedPsus.length > 0) {
+        replacementSuggestions.push(
+          `**Đề xuất nguồn đạt chuẩn đang có sẵn tại PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n` +
+            suggestedPsus
+              .map((p) => `- **${p.name}** (${p.brand_name || 'Chính hãng'}) — **${formatVnd(p.price)}**`)
+              .join('\n')
+        );
+        recommendedProducts.push(...suggestedPsus);
+      }
+    } else if (req.psuWatt < gpuPower.recPsu) {
+      warnings.push(
+        `Nguồn **${req.psuWatt}W${ratingText}** vừa sát ngưỡng tối thiểu (**${gpuPower.minPsu}W**) cho **${req.gpuModel}**; nên nâng lên **${gpuPower.recPsu}W 80 Plus Gold / ATX 3.0** để dư tải an toàn và kéo dài tuổi thọ nguồn.`
+      );
+    } else {
+      passed.push(
+        `Nguồn **${req.psuWatt}W${ratingText}** đáp ứng tốt mức yêu cầu của **${req.gpuModel}** (TDP ~${gpuPower.tdp}W, khuyến nghị từ ${gpuPower.minPsu}W).`
+      );
+    }
+  }
+
+  // Suggest concrete real replacements for socket / DDR conflicts
+  if (cpuInfo && mbInfo && (cpuInfo.socket !== mbInfo.socket || (req.ramDdr && !mbInfo.supportedDdr.includes(req.ramDdr)))) {
+    // Direction 1: Keep CPU (+ user's RAM DDR if valid for CPU) -> swap Mainboard
+    const targetDdrForCpu = req.ramDdr && cpuInfo.supportedDdr.includes(req.ramDdr) ? req.ramDdr : cpuInfo.supportedDdr[0];
+    const compatMbs = inStockCatalog
+      .filter((p) => {
+        if (slotOfProduct(p) !== 'mainboard' || p.price <= 0) return false;
+        const sock = extractSocket(p);
+        const ddr = extractDdrType(p);
+        if (sock !== cpuInfo.socket) return false;
+        if (targetDdrForCpu && ddr && ddr !== targetDdrForCpu) return false;
+        // For K-series Intel i5/i7/i9, prefer B760/Z790 over entry H610
+        if (/K/i.test(cpuInfo.label) && /H610/i.test(p.name)) return false;
+        return true;
+      })
+      .sort((a, b) => a.price - b.price)
+      .slice(0, 2);
+
+    if (compatMbs.length > 0) {
+      replacementSuggestions.push(
+        `**Phương án 1 — Giữ ${cpuInfo.label}${req.ramDdr && cpuInfo.supportedDdr.includes(req.ramDdr) ? ` + RAM ${req.ramDdr}` : ''}, đổi Mainboard sang Socket ${cpuInfo.socket} (${targetDdrForCpu}) tại PCHub:**\n` +
+          compatMbs.map((m) => `- **${m.name}** — **${formatVnd(m.price)}**`).join('\n')
+      );
+      recommendedProducts.push(...compatMbs);
+    }
+
+    // Direction 2: Keep Mainboard -> swap CPU + DDR5 RAM
+    const compatCpus = inStockCatalog
+      .filter((p) => slotOfProduct(p) === 'cpu' && p.price > 0 && extractSocket(p) === mbInfo.socket)
+      .sort((a, b) => Math.abs(a.price - (matchedCpu?.price || 6500000)) - Math.abs(b.price - (matchedCpu?.price || 6500000)))
+      .slice(0, 2);
+    const compatRams =
+      req.ramDdr && !mbInfo.supportedDdr.includes(req.ramDdr)
+        ? inStockCatalog
+            .filter(
+              (p) =>
+                slotOfProduct(p) === 'ram' &&
+                p.price > 0 &&
+                extractDdrType(p) === mbInfo.supportedDdr[0] &&
+                !/SO-?DIMM|LAPTOP/i.test(p.name)
+            )
+            .sort((a, b) => a.price - b.price)
+            .slice(0, 1)
+        : [];
+
+    if (compatCpus.length > 0) {
+      replacementSuggestions.push(
+        `**Phương án 2 — Giữ ${mbInfo.label} (Socket ${mbInfo.socket}), đổi sang CPU ${mbInfo.socket}${compatRams.length > 0 ? ` và RAM ${mbInfo.supportedDdr[0]}` : ''} tại PCHub:**\n` +
+          compatCpus.map((c) => `- **${c.name}** — **${formatVnd(c.price)}**`).join('\n') +
+          (compatRams.length > 0 ? `\n- **${compatRams[0].name}** — **${formatVnd(compatRams[0].price)}**` : '')
+      );
+      recommendedProducts.push(...compatCpus, ...compatRams);
+    }
+  }
+
+  if (errors.length === 0 && warnings.length === 0 && passed.length === 0) {
+    return null;
+  }
+
+  const verdictLine =
+    errors.length > 0
+      ? `**Kết luận tương thích: KHÔNG TƯƠNG THÍCH / KHÔNG AN TOÀN (${errors.length} lỗi nghiêm trọng).**`
+      : warnings.length > 0
+      ? `**Kết luận tương thích: Tương thích cơ bản nhưng CÓ CẢNH BÁO cần lưu ý.**`
+      : `**Kết luận tương thích: ĐẠT CHUẨN TƯƠNG THÍCH.**`;
+
+  const sections: string[] = [verdictLine];
+  if (errors.length > 0) {
+    sections.push(`**Lỗi phát hiện:**\n${errors.map((e, i) => `${i + 1}. ${e}`).join('\n')}`);
+  }
+  if (warnings.length > 0) {
+    sections.push(`**Cảnh báo kỹ thuật:**\n${warnings.map((w) => `- ${w}`).join('\n')}`);
+  }
+  if (passed.length > 0) {
+    sections.push(`**Hạng mục đạt:**\n${passed.map((p) => `- ${p}`).join('\n')}`);
+  }
+  if (replacementSuggestions.length > 0) {
+    sections.push(
+      `${replacementSuggestions.join('\n\n')}\n*(Giá bán tại PCHub có thể thay đổi theo thời điểm)*`
+    );
+  }
+  sections.push(
+    errors.length > 0
+      ? 'Bạn muốn chốt theo phương án thay thế nào để mình dựng lại cấu hình đầy đủ và kiểm tra tương thích 100% giúp bạn nhé?'
+      : 'Bạn có muốn mình kiểm tra thêm vỏ Case, tản nhiệt hoặc lên cấu hình hoàn chỉnh xoay quanh các linh kiện này không?'
+  );
+
+  return {
+    text: sections.join('\n\n'),
+    modelUsed: 'local-rule-advisor',
+    verifiedBuildProducts: recommendedProducts.length > 0 ? recommendedProducts.slice(0, 4) : undefined,
+  };
 }
 
 function getSmartLocalAdvisorReply(
@@ -535,6 +821,17 @@ function getSmartLocalAdvisorReply(
   }
 
   // =========================================================================
+  // 1A. INLINE HARDWARE COMPATIBILITY CHECK (CPU+MB Socket, DDR4/DDR5, GPU+PSU Wattage)
+  //     Runs BEFORE any budget/build fallback so hardware questions never trigger fake budget errors!
+  // =========================================================================
+  if (intent.isCompatibilityCheckQuery && intent.requestedHardware && inStockCatalog.length > 0) {
+    const inlineCompat = evaluateInlineHardwareCompatibility(intent.requestedHardware, inStockCatalog, message);
+    if (inlineCompat) {
+      return inlineCompat;
+    }
+  }
+
+  // =========================================================================
   // 1B. FOLLOW-UP QUESTIONS ABOUT THE PREVIOUSLY RECOMMENDED PC BUILD
   //     (e.g. "cấu hình này chơi game gì?", "nâng cấp sau được không?", "chốt bộ này")
   // =========================================================================
@@ -577,8 +874,8 @@ function getSmartLocalAdvisorReply(
       if (/nâng\s*cấp/i.test(lowerMsg)) {
         answerParts.push(
           `- **Khả năng nâng cấp về sau:**\n` +
-            `  • **Nền tảng ${sock || 'hiện tại'} (${ddr || 'RAM'}):** Mainboard **${pMb?.name || ''}** hỗ trợ nâng cấp thêm RAM/ổ cứng SSD M.2 rất dễ dàng${sock === 'AM5' ? ' và nâng cấp CPU Ryzen đời mới dài lâu trên socket AM5' : ''}.\n` +
-            `  • **Nguồn ${pPsu?.name || ''} (${psuW}W):** Công suất ước tính của bộ máy hiện khoảng **~${prevRep.estimatedWattage}W**, nên bạn vẫn còn dư tải để nâng cấp VGA hoặc thêm ổ cứng/RAM sau này.`
+          `  • **Nền tảng ${sock || 'hiện tại'} (${ddr || 'RAM'}):** Mainboard **${pMb?.name || ''}** hỗ trợ nâng cấp thêm RAM/ổ cứng SSD M.2 rất dễ dàng${sock === 'AM5' ? ' và nâng cấp CPU Ryzen đời mới dài lâu trên socket AM5' : ''}.\n` +
+          `  • **Nguồn ${pPsu?.name || ''} (${psuW}W):** Công suất ước tính của bộ máy hiện khoảng **~${prevRep.estimatedWattage}W**, nên bạn vẫn còn dư tải để nâng cấp VGA hoặc thêm ổ cứng/RAM sau này.`
         );
       } else if (/nguồn|tản|mát|đủ|công\s*suất/i.test(lowerMsg)) {
         answerParts.push(
@@ -587,16 +884,16 @@ function getSmartLocalAdvisorReply(
       } else if (/chốt|lưu|mua/i.test(lowerMsg)) {
         answerParts.push(
           `- **Xác nhận cấu hình:** Toàn bộ **${prevItems.length} linh kiện** đã đạt kiểm tra tương thích (` +
-            (prevRep.errors.length === 0 ? '0 lỗi xung đột' : `${prevRep.errors.length} lỗi cần chỉnh`) +
-            `), tổng tiền **${formatVnd(prevRep.totalPrice)}**. Bạn có thể bấm nút đưa thẳng cấu hình này vào **PC Builder** hoặc thêm vào giỏ hàng ngay bên dưới!`
+          (prevRep.errors.length === 0 ? '0 lỗi xung đột' : `${prevRep.errors.length} lỗi cần chỉnh`) +
+          `), tổng tiền **${formatVnd(prevRep.totalPrice)}**. Bạn có thể bấm nút đưa thẳng cấu hình này vào **PC Builder** hoặc thêm vào giỏ hàng ngay bên dưới!`
         );
       } else {
         answerParts.push(
           `- **Khả năng đáp ứng thực tế (${pCpu?.name || 'CPU'}${pGpu ? ` + ${pGpu.name}` : ''}):**\n` +
-            (pGpu
-              ? `  • **Game eSports (Valorant, CS2, LMHT, Dota 2):** Đạt khoảng **180–300+ FPS** ở Full HD 1080p, tận dụng mượt màn hình 144Hz–240Hz.\n` +
-                `  • **Game AAA & Đồ họa 2D/3D nhẹ (${gpuVram ? `${gpuVram}GB VRAM` : 'VGA rời'}):** Chơi mượt khoảng **60–90+ FPS** ở thiết lập High–Ultra 1080p (và 1440p tùy tựa game/DLSS-FSR); làm tốt Photoshop, Premiere cơ bản.`
-              : `  • **Công việc & giải trí:** Dùng đồ họa tích hợp nên rất mượt cho văn phòng, kế toán, lập trình cơ bản và các game nhẹ như LMHT ở thiết lập vừa phải; chưa phù hợp game AAA nặng.`)
+          (pGpu
+            ? `  • **Game eSports (Valorant, CS2, LMHT, Dota 2):** Đạt khoảng **180–300+ FPS** ở Full HD 1080p, tận dụng mượt màn hình 144Hz–240Hz.\n` +
+            `  • **Game AAA & Đồ họa 2D/3D nhẹ (${gpuVram ? `${gpuVram}GB VRAM` : 'VGA rời'}):** Chơi mượt khoảng **60–90+ FPS** ở thiết lập High–Ultra 1080p (và 1440p tùy tựa game/DLSS-FSR); làm tốt Photoshop, Premiere cơ bản.`
+            : `  • **Công việc & giải trí:** Dùng đồ họa tích hợp nên rất mượt cho văn phòng, kế toán, lập trình cơ bản và các game nhẹ như LMHT ở thiết lập vừa phải; chưa phù hợp game AAA nặng.`)
         );
       }
 
@@ -931,6 +1228,7 @@ function getSmartLocalAdvisorReply(
   const isBuildIntent =
     !intent.isPolicyQuestion &&
     !intent.isBrandAdviceQuestion &&
+    !intent.isCompatibilityCheckQuery &&
     !intent.isComparison &&
     !intent.isSingleComponentQuery &&
     (intent.isPcBuild ||
@@ -939,13 +1237,14 @@ function getSmartLocalAdvisorReply(
       (userState.lastBuildIds.length > 0 &&
         /\b(đổi|thay|bỏ|chuyển\s*sang|nâng|hạ|rẻ\s*hơn|mạnh\s*hơn|tăng\s*lên|giảm\s*xuống)\b/i.test(lowerMsg)));
 
+  const currentPriceParsed = extractBudgetConstraints(message);
   const hasBudget = Boolean(
-    intent.targetPrice || intent.maxPrice || userState.budget || /\d+\s*(tr|triệu|m|củ)/i.test(lowerMsg)
+    currentPriceParsed.targetPrice || currentPriceParsed.maxPrice || intent.targetPrice || intent.maxPrice || userState.budget
   );
   const hasSpecificWorkload = Boolean(
     intent.workload ||
     userState.workload ||
-    /gaming|chơi game|valorant|cs2|lol|lmht|aaa|đồ họa|photoshop|blender|3d|premiere|davinci|văn phòng|lập trình|docker|ai|llm|nas/i.test(
+    /gaming|chơi game|valorant|cs2|lol|lmht|aaa|đồ họa|photoshop|blender|3d|premiere|davinci|văn phòng|lập trình|docker|ai|llm|nas|làm việc|workstation/i.test(
       lowerMsg
     )
   );
@@ -963,20 +1262,113 @@ function getSmartLocalAdvisorReply(
 
   // PC Build assembly from real <CATALOG> + deterministic checkBuild() + budget optimizer
   if (isBuildIntent && inStockCatalog.length > 0) {
-    let parsedBudget = intent.targetPrice || intent.maxPrice || 0;
-    if (!parsedBudget) {
-      const mRange = lowerMsg.match(/(\d+)\s*[-–đến]+\s*(\d+)\s*(tr|triệu|m|củ)/i);
-      const mSingle = lowerMsg.match(/(\d+(?:[.,]\d+)?)\s*(tr|triệu|m|củ)/i);
-      if (mRange) {
-        parsedBudget = Number(mRange[2]) * 1000000;
-      } else if (mSingle) {
-        parsedBudget = Math.round(parseFloat(mSingle[1].replace(',', '.')) * 1000000);
-      }
-    }
+    let parsedBudget = currentPriceParsed.isStrictMaxBudget
+      ? currentPriceParsed.maxPrice || 0
+      : currentPriceParsed.targetPrice || currentPriceParsed.maxPrice || intent.targetPrice || intent.maxPrice || 0;
     if (parsedBudget <= 1000000 && userState.budget) {
       parsedBudget = userState.budget;
     }
     const budget = parsedBudget > 1000000 ? parsedBudget : 25000000;
+    const isStrictMaxCap = Boolean(currentPriceParsed.isStrictMaxBudget || intent.isStrictMaxBudget);
+
+    // =========================================================================
+    // 3A. IMPOSSIBLE HARDWARE-VS-BUDGET FEASIBILITY VALIDATION
+    //     Runs BEFORE building so e.g. "RTX 4090 + 64GB DDR5 với 20 triệu" is declined honestly!
+    // =========================================================================
+    const reqHw = intent.requestedHardware;
+    if (reqHw && parsedBudget > 1000000) {
+      const requestedBreakdown: Array<{ label: string; minPrice: number; product?: CatalogProduct; slot: string }> = [];
+
+      if (reqHw.gpuModel) {
+        const gMatch = findMatchingCatalogItem(inStockCatalog, 'gpu', reqHw.gpuModel);
+        if (gMatch) {
+          requestedBreakdown.push({ label: `${reqHw.gpuModel} (rẻ nhất: ${gMatch.name})`, minPrice: gMatch.price, product: gMatch, slot: 'gpu' });
+        } else if (/4090|5090/i.test(reqHw.gpuModel)) {
+          requestedBreakdown.push({ label: `${reqHw.gpuModel} (phân khúc flagship)`, minPrice: 50000000, slot: 'gpu' });
+        } else if (/4080|5080|7900\s*XTX/i.test(reqHw.gpuModel)) {
+          requestedBreakdown.push({ label: `${reqHw.gpuModel} (phân khúc cao cấp)`, minPrice: 28000000, slot: 'gpu' });
+        }
+      }
+
+      if (reqHw.cpuModel) {
+        const cMatch = findMatchingCatalogItem(inStockCatalog, 'cpu', reqHw.cpuModel);
+        if (cMatch) {
+          requestedBreakdown.push({ label: `${reqHw.cpuModel} (${cMatch.name})`, minPrice: cMatch.price, product: cMatch, slot: 'cpu' });
+        }
+      }
+
+      if (reqHw.ramCapacityGb || reqHw.ramDdr) {
+        const ramMatches = inStockCatalog
+          .filter((p) => {
+            if (slotOfProduct(p) !== 'ram' || p.price <= 0) return false;
+            if (/SO-?DIMM|LAPTOP|RDIMM|LRDIMM|ECC/i.test(p.name)) return false;
+            if (reqHw.ramDdr && extractDdrType(p) !== reqHw.ramDdr) return false;
+            if (reqHw.ramCapacityGb) {
+              const cap = Number((p.specs as any)?.capacity_gb || (p.name.match(/(\d+)\s*GB/i)?.[1] || 0));
+              if (cap < reqHw.ramCapacityGb) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => a.price - b.price);
+
+        if (ramMatches.length > 0 && ((reqHw.ramCapacityGb || 0) >= 32 || reqHw.ramDdr === 'DDR5')) {
+          const rBest = ramMatches[0];
+          const rLabel = `RAM ${reqHw.ramCapacityGb ? `${reqHw.ramCapacityGb}GB ` : ''}${reqHw.ramDdr || ''}`.trim();
+          requestedBreakdown.push({ label: `${rLabel} (rẻ nhất: ${rBest.name})`, minPrice: rBest.price, product: rBest, slot: 'ram' });
+        }
+      }
+
+      if (requestedBreakdown.length > 0) {
+        const reqSum = requestedBreakdown.reduce((s, x) => s + x.minPrice, 0);
+        const needDdr5Platform = reqHw.ramDdr === 'DDR5';
+        const gpuMinPsu = reqHw.gpuModel
+          ? inferGpuPowerRequirement(reqHw.gpuModel, requestedBreakdown.find((x) => x.slot === 'gpu')?.product).recPsu
+          : 550;
+
+        const cheapestSlotPrice = (slot: string, filterFn?: (p: CatalogProduct) => boolean) => {
+          const arr = inStockCatalog
+            .filter((p) => slotOfProduct(p) === slot && p.price > 0 && (!filterFn || filterFn(p)))
+            .sort((a, b) => a.price - b.price);
+          return arr[0]?.price || 0;
+        };
+
+        const hasSlot = (s: string) => requestedBreakdown.some((x) => x.slot === s);
+        const minRemainingCost =
+          (hasSlot('cpu')
+            ? 0
+            : cheapestSlotPrice('cpu', (p) => (!needDdr5Platform ? true : ['AM5', 'LGA1700', 'LGA1851'].includes(extractSocket(p) || '')))) +
+          (hasSlot('mainboard')
+            ? 0
+            : cheapestSlotPrice('mainboard', (p) => (!needDdr5Platform ? true : extractDdrType(p) === 'DDR5'))) +
+          (hasSlot('ram') ? 0 : cheapestSlotPrice('ram', (p) => !/SO-?DIMM|LAPTOP/i.test(p.name))) +
+          cheapestSlotPrice('storage') +
+          cheapestSlotPrice('psu', (p) => (extractWattage(p) || 0) >= gpuMinPsu) +
+          cheapestSlotPrice('case') +
+          cheapestSlotPrice('cooling');
+
+        const estimatedMinFullBuild = reqSum + minRemainingCost;
+
+        if (reqSum > budget || estimatedMinFullBuild > budget * 1.15) {
+          const reqLines = requestedBreakdown.map((item) => `- **${item.label}:** **${formatVnd(item.minPrice)}**`);
+          const minRounded = Math.ceil(estimatedMinFullBuild / 1000000) * 1000000;
+          return {
+            text:
+              `Với ngân sách **${formatVnd(budget)}**, yêu cầu cấu hình kèm **${requestedBreakdown.map((x) => x.label.split(' (')[0]).join(' + ')}** hiện **không khả thi** từ linh kiện mới chính hãng tại **PCHub**.\n\n` +
+              `**Chi phí thực tế các linh kiện bạn yêu cầu tại PCHub** *(giá có thể thay đổi theo thời điểm)*:\n` +
+              `${reqLines.join('\n')}\n` +
+              `- **Tổng riêng phần yêu cầu:** **${formatVnd(reqSum)}**` +
+              (reqSum > budget
+                ? ` *(đã vượt ngân sách ${formatVnd(reqSum - budget)}, chưa tính CPU/Mainboard/SSD/Nguồn ${gpuMinPsu}W+/Vỏ Case/Tản nhiệt đi kèm)*.`
+                : ` *(cộng thêm các linh kiện bắt buộc còn lại để chạy ổn định tối thiểu khoảng **~${formatVnd(estimatedMinFullBuild)}**)*.`) +
+              `\n\n**2 phương án khả thi bạn có thể chọn ngay:**\n` +
+              `1. **Giữ đúng ngân sách ${formatVnd(budget)}:** Hạ xuống phân khúc phù hợp tầm giá (ví dụ VGA **RX 7600 / RTX 4060** + **RAM 16GB–32GB**) để có bộ PC hoàn chỉnh, tương thích 100%.\n` +
+              `2. **Giữ đúng cấu hình bạn yêu cầu (${requestedBreakdown.map((x) => x.label.split(' (')[0]).join(' + ')}):** Cần nâng ngân sách lên tối thiểu khoảng **${formatVnd(minRounded)}** để đảm bảo CPU, Mainboard, nguồn **${gpuMinPsu}W+** và tản nhiệt cân xứng.\n\n` +
+              `Bạn muốn mình dựng cấu hình tối ưu trong đúng mức **${formatVnd(budget)}** hay chuyển sang mức ngân sách **~${formatVnd(minRounded)}** để đáp ứng trọn vẹn cấu hình mơ ước trên nhé?`,
+            modelUsed: 'local-rule-advisor',
+          };
+        }
+      }
+    }
 
     const isIntelPrefer = /\b(intel|core i|core ultra)\b/i.test(lowerMsg) || userState.preferredCpuBrand === 'intel';
     const isAmdPrefer = /\b(amd|ryzen|athlon)\b/i.test(lowerMsg) || userState.preferredCpuBrand === 'amd';
@@ -1162,26 +1554,26 @@ function getSmartLocalAdvisorReply(
         cooling: 0.04,
       }
       : isWorkstation
-      ? {
-        gpu: 0.3,
-        cpu: 0.27,
-        mainboard: 0.13,
-        ram: 0.11,
-        storage: 0.08,
-        psu: 0.05,
-        case: 0.03,
-        cooling: 0.03,
-      }
-      : {
-        gpu: isHeavyGpu ? 0.39 : 0.35,
-        cpu: isHeavyGpu ? 0.21 : 0.23,
-        mainboard: 0.13,
-        ram: prefer32GbRam ? 0.1 : 0.08,
-        storage: 0.07,
-        psu: 0.06,
-        case: 0.03,
-        cooling: 0.03,
-      };
+        ? {
+          gpu: 0.3,
+          cpu: 0.27,
+          mainboard: 0.13,
+          ram: 0.11,
+          storage: 0.08,
+          psu: 0.05,
+          case: 0.03,
+          cooling: 0.03,
+        }
+        : {
+          gpu: isHeavyGpu ? 0.39 : 0.35,
+          cpu: isHeavyGpu ? 0.21 : 0.23,
+          mainboard: 0.13,
+          ram: prefer32GbRam ? 0.1 : 0.08,
+          storage: 0.07,
+          psu: 0.06,
+          case: 0.03,
+          cooling: 0.03,
+        };
 
     const cpuPool = filterCandidates('cpu', null, null);
     let cpu = pickClosest(cpuPool, budget * ratios.cpu, 'cpu');
@@ -1307,14 +1699,14 @@ function getSmartLocalAdvisorReply(
 
     ensureAdequatePsu();
 
-    // 1. Step down if initial build exceeds budget
-    for (let iter = 0; iter < 14; iter++) {
+    // 1. Step down if initial build exceeds budget (keep RAM Dual-Channel by stepping down RAM last)
+    for (let iter = 0; iter < 24; iter++) {
       const rep = checkBuild(currentItems(), opts?.compatRules);
       if (rep.totalPrice <= budget) break;
       const excess = rep.totalPrice - budget;
       let changed = false;
 
-      for (const slot of ['cooling', 'case', 'storage', 'psu', 'mainboard', 'ram', 'gpu', 'cpu']) {
+      for (const slot of ['cooling', 'case', 'storage', 'psu', 'mainboard', 'gpu', 'cpu', 'ram']) {
         const cur = slotsState[slot];
         if (!cur) continue;
         const pool = filterCandidates(
@@ -1327,6 +1719,11 @@ function getSmartLocalAdvisorReply(
         ).filter((p) => {
           if (p.price >= cur.price) return false;
           if (slot === 'psu' && (extractWattage(p) || 0) < rep.recommendedPsu) return false;
+          if (slot === 'ram' && budget >= 10000000) {
+            const pSticks = Number((p.specs as any)?.sticks || (p.specs as any)?.modules || (/\b2\s*[x×]\s*\d+|dual/i.test(p.name) ? 2 : 1));
+            const curSticks = Number((cur.specs as any)?.sticks || (cur.specs as any)?.modules || (/\b2\s*[x×]\s*\d+|dual/i.test(cur.name) ? 2 : 1));
+            if (curSticks >= 2 && pSticks < 2) return false;
+          }
           if (slot === 'gpu' && (isWorkstation || /ai|llm|cuda|blender|3d/i.test(workloadCombined)) && !isAmdPrefer) {
             const hasNvidiaInStock = inStockCatalog.some(
               (g) => slotOfProduct(g) === 'gpu' && /rtx|nvidia|geforce/i.test(`${g.brand_name || ''} ${g.name}`)
@@ -1357,27 +1754,94 @@ function getSmartLocalAdvisorReply(
       if (!changed) break;
     }
 
-    // 2. Step up if build is below 94% of budget so final price lands right near customer's budget
-    const maxShareBySlot: Record<string, number> = isOfficeNoDiscreteGpu
-      ? {
-        cpu: 0.42,
-        mainboard: 0.26,
-        ram: 0.18,
-        storage: 0.18,
-        psu: 0.14,
-        cooling: 0.1,
-        case: 0.1,
+    // 1B. Strict Budget Cap Guard: if a discrete-GPU build STILL exceeds budget (e.g. "dưới 15 triệu" when cheapest VGA rời in catalog is RX 7600 6.99M)
+    //     rebuild using a strong integrated-graphics APU + Dual-Channel RAM + upgrade-ready PSU so total stays strictly <= budget!
+    let usedApuFallbackForBudget = false;
+    let discreteGpuFloorPrice: number | null = null;
+    {
+      const preCheck = checkBuild(currentItems(), opts?.compatRules);
+      if (
+        preCheck.totalPrice > budget &&
+        slotsState.gpu &&
+        !intent.requestedHardware?.gpuModel &&
+        budget >= 8500000 &&
+        (isStrictMaxCap || preCheck.totalPrice > budget * 1.03)
+      ) {
+        discreteGpuFloorPrice = preCheck.totalPrice;
+        const apuCpus = inStockCatalog
+          .filter((p) => {
+            if (slotOfProduct(p) !== 'cpu' || p.price <= 0) return false;
+            const sp: Record<string, any> = typeof p.specs === 'object' && p.specs ? p.specs : {};
+            if (sp.integrated_gpu === false) return false;
+            const isStrongApu = sp.integrated_gpu === true || /\b\d{4}G\b/i.test(p.name) || /\bi[357]-\d{4,5}\b/i.test(p.name);
+            if (!isStrongApu) return false;
+            if (isAmdPrefer && !/ryzen|amd/i.test(p.name)) return false;
+            if (isIntelPrefer && !/intel|core/i.test(p.name)) return false;
+            const sock = extractSocket(p);
+            return Boolean(sock && availableMbSockets.has(sock));
+          })
+          .sort((a, b) => {
+            // Prefer Ryzen G-series APUs (much stronger Vega iGPU for light gaming/esports)
+            const gA = /\b\d{4}G\b/i.test(a.name) ? 0 : 1;
+            const gB = /\b\d{4}G\b/i.test(b.name) ? 0 : 1;
+            if (gA !== gB) return gA - gB;
+            return b.price - a.price;
+          });
+
+        for (const apuCpu of apuCpus) {
+          const mbCand = filterCandidates('mainboard', apuCpu, null)[0];
+          if (!mbCand) continue;
+          const ramDual = filterCandidates('ram', apuCpu, mbCand).filter(
+            (r) => Number((r.specs as any)?.sticks || (/\b2\s*[x×]\s*\d+|dual/i.test(r.name) ? 2 : 1)) >= 2
+          );
+          const ramCand = ramDual[0] || filterCandidates('ram', apuCpu, mbCand)[0];
+          const storCand = filterCandidates('storage', apuCpu, mbCand)[0];
+          const coolCand = filterCandidates('cooling', apuCpu, mbCand)[0];
+          const caseCand = filterCandidates('case', apuCpu, mbCand, null, coolCand)[0];
+          const psuCand =
+            filterCandidates('psu', apuCpu, mbCand).find((p) => (extractWattage(p) || 0) >= 650) ||
+            filterCandidates('psu', apuCpu, mbCand)[0];
+
+          const apuItems = [apuCpu, mbCand, ramCand, storCand, psuCand, caseCand, coolCand].filter(Boolean) as CatalogProduct[];
+          const apuRep = checkBuild(apuItems, opts?.compatRules);
+          if (apuItems.length >= 6 && apuRep.errors.length === 0 && apuRep.totalPrice <= budget) {
+            slotsState.cpu = reusedSet.has('cpu') ? null : apuCpu;
+            slotsState.mainboard = reusedSet.has('mainboard') ? null : mbCand;
+            slotsState.ram = reusedSet.has('ram') ? null : ramCand;
+            slotsState.gpu = null;
+            slotsState.storage = reusedSet.has('storage') ? null : storCand;
+            slotsState.psu = reusedSet.has('psu') ? null : psuCand;
+            slotsState.case = reusedSet.has('case') ? null : caseCand;
+            slotsState.cooling = reusedSet.has('cooling') ? null : coolCand;
+            usedApuFallbackForBudget = true;
+            break;
+          }
+        }
       }
-      : {
-        gpu: 0.46,
-        cpu: 0.28,
-        mainboard: 0.18,
-        ram: 0.14,
-        storage: 0.12,
-        psu: 0.11,
-        cooling: 0.1,
-        case: 0.09,
-      };
+    }
+
+    // 2. Step up if build is below 94% of budget so final price lands right near customer's budget
+    const maxShareBySlot: Record<string, number> =
+      isOfficeNoDiscreteGpu || usedApuFallbackForBudget
+        ? {
+            cpu: 0.42,
+            mainboard: 0.26,
+            ram: 0.18,
+            storage: 0.18,
+            psu: 0.14,
+            cooling: 0.1,
+            case: 0.1,
+          }
+        : {
+            gpu: 0.46,
+            cpu: 0.28,
+            mainboard: 0.18,
+            ram: 0.14,
+            storage: 0.12,
+            psu: 0.11,
+            cooling: 0.1,
+            case: 0.09,
+          };
 
     for (let iter = 0; iter < 18; iter++) {
       const rep = checkBuild(currentItems(), opts?.compatRules);
@@ -1396,7 +1860,11 @@ function getSmartLocalAdvisorReply(
           slotsState.gpu,
           slotsState.cooling,
           slotsState.case
-        ).filter((p) => p.price > cur.price && p.price - cur.price <= remaining && p.price <= maxSlotPrice);
+        ).filter((p) => {
+          if (p.price <= cur.price || p.price - cur.price > remaining || p.price > maxSlotPrice) return false;
+          if (slot === 'cpu' && !slotsState.gpu && (p.specs as any)?.integrated_gpu === false) return false;
+          return true;
+        });
         if (pool.length === 0) continue;
 
         const targetNext = cur.price + Math.min(remaining, Math.max(500000, remaining * 0.55));
@@ -1434,7 +1902,11 @@ function getSmartLocalAdvisorReply(
           slotsState.gpu,
           slotsState.cooling,
           slotsState.case
-        ).filter((p) => p.price > cur.price && p.price - cur.price <= remaining);
+        ).filter((p) => {
+          if (p.price <= cur.price || p.price - cur.price > remaining) return false;
+          if (slot === 'cpu' && !slotsState.gpu && (p.specs as any)?.integrated_gpu === false) return false;
+          return true;
+        });
         if (pool.length === 0) continue;
 
         const candidate = pool[pool.length - 1];
@@ -1492,6 +1964,13 @@ function getSmartLocalAdvisorReply(
       const gpuVram = spObj(gpuP).vram_gb || spObj(gpuP).vram;
       const ramCap = spObj(ramP).capacity_gb || (ramP?.name.match(/(\d+)\s*GB/i)?.[1] ? Number(ramP.name.match(/(\d+)\s*GB/i)?.[1]) : undefined);
       const ramDdrLabel = extractDdrType(ramP!) || 'DDR';
+      const ramSticks =
+        Number(spObj(ramP).sticks || spObj(ramP).modules || 0) ||
+        (/\b2\s*[x×]\s*\d+|dual/i.test(ramP?.name || '') ? 2 : /\b4\s*[x×]\s*\d+/i.test(ramP?.name || '') ? 4 : 1);
+      const ramChannelPhrase =
+        ramSticks >= 2
+          ? `Dual-Channel (${ramSticks} thanh)`
+          : '1 thanh đơn (Single-Channel — dễ cắm thêm 1 thanh cùng loại sau này để lên Dual-Channel)';
       const psuWattLabel = psuP ? extractWattage(psuP) : undefined;
       const storIsNvme = /nvme|pcie/i.test(`${storP?.name || ''} ${JSON.stringify(spObj(storP))}`);
 
@@ -1500,7 +1979,19 @@ function getSmartLocalAdvisorReply(
       let perfExpectation = '';
       const specReasons: Record<string, string> = {};
 
-      if (/premiere|davinci|after\s*effects|dựng|video/i.test(workloadCombined)) {
+      if (usedApuFallbackForBudget && !gpuP) {
+        const cheapestGpuInStore = inStockCatalog
+          .filter((p) => slotOfProduct(p) === 'gpu' && p.price > 0)
+          .sort((a, b) => a.price - b.price)[0];
+        workloadHeading = `tối ưu trong trần ngân sách ${formatVnd(budget)} (APU đồ họa tích hợp — sẵn sàng nâng VGA rời)`;
+        whyFitParagraph =
+          `Để giữ đúng tổng tiền **không vượt ${formatVnd(budget)}** (do card đồ họa rời rẻ nhất đang bán tại PCHub hiện là ${cheapestGpuInStore ? `${cheapestGpuInStore.name} — ${formatVnd(cheapestGpuInStore.price)}` : 'từ ~7 triệu'}, nếu gắn sẵn VGA rời tổng bộ máy sẽ từ ~${formatVnd(discreteGpuFloorPrice || 15500000)}), cấu hình sử dụng **${cpuP?.name || 'APU Ryzen'}** tích hợp nhân đồ họa Radeon Vega mạnh mẽ, kết hợp **${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase}**, SSD NVMe 1TB và **nguồn ${psuWattLabel || 650}W dư tải** để bạn dùng mượt ngay hôm nay và chỉ cần cắm thêm RX 7600 / RTX 4060 về sau mà không phải đổi nguồn hay mainboard.`;
+        perfExpectation =
+          '**Hiệu năng kỳ vọng:** Làm việc văn phòng, học tập, Photoshop/Edit cơ bản rất mượt; chơi game eSports nhẹ (LMHT, Valorant, CS2 Low–Medium 1080p) khoảng 60–120+ FPS nhờ đồ họa tích hợp Vega + RAM kênh đôi.';
+        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'Đa nhân mạnh'} tích hợp sẵn GPU Radeon Vega, xử lý tốt đa nhiệm & game eSports nhẹ trong khi chờ nâng VGA rời.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} tối ưu trực tiếp băng thông cho đồ họa tích hợp Vega và đa nhiệm.`;
+        specReasons.storage = 'SSD NVMe tốc độ cao giúp khởi động Windows, phần mềm và tải game nhanh gọn.';
+      } else if (/premiere|davinci|after\s*effects|dựng|video/i.test(workloadCombined)) {
         workloadHeading = 'dựng phim & chỉnh sửa video (Premiere / DaVinci / After Effects)';
         whyFitParagraph =
           `Dựng phim đòi hỏi cân bằng giữa CPU nhiều nhân để giải mã/timeline mượt, VGA đủ VRAM để xử lý hiệu ứng màu/Lumetri và RAM dung lượng lớn giữ cache không giật. ` +
@@ -1508,7 +1999,7 @@ function getSmartLocalAdvisorReply(
         perfExpectation = '**Hiệu năng kỳ vọng:** Playback timeline Full HD mượt với nhiều lớp hiệu ứng, edit 4K H.264/HEVC ổn định (nên dùng proxy nếu nhiều layer 4K RAW nặng).';
         specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'Nhiều nhân/luồng'} giúp tua timeline, render effect và export Premiere/After Effects nhanh hơn rõ rệt.`;
         specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'GPU rời'} tăng tốc hiệu ứng GPU, chuyển cảnh và xuất video không bị tràn bộ nhớ.`;
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} giữ preview timeline và chạy song song Premiere + Photoshop/After Effects ít bị giật.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} giữ preview timeline và chạy song song Premiere + Photoshop/After Effects ít bị giật.`;
         specReasons.storage = storIsNvme ? 'NVMe đọc/ghi nhanh giúp mở project và đọc media cache tức thì.' : 'Dung lượng rộng rãi lưu project và footage dài ngày.';
       } else if (/blender|3ds\s*max|v-?ray|unreal|sketchup|3d|render/i.test(workloadCombined)) {
         workloadHeading = 'đồ họa 3D, kiến trúc & Render (Blender / 3ds Max / V-Ray / Unreal)';
@@ -1518,7 +2009,7 @@ function getSmartLocalAdvisorReply(
         perfExpectation = '**Hiệu năng kỳ vọng:** Viewport dựng hình nặng (Blender/SketchUp/3ds Max) mượt ở mức khung hình ổn định, render scene 3D nội/ngoại thất nhanh và giữ nhiệt độ an toàn.';
         specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'GPU mạnh'} giúp tải trọn scene nhiều polygon và texture 4K mà không bị lỗi out-of-memory khi render.`;
         specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ` : ''}giữ thao tác dựng hình trên viewport mượt và tăng tốc các tác vụ tính toán vật lý/ánh sáng.`;
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} thoải mái mở file kiến trúc lớn, nhiều layer/asset cùng lúc.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} thoải mái mở file kiến trúc lớn, nhiều layer/asset cùng lúc.`;
         specReasons.storage = 'Tốc độ đọc ghi cao giúp mở file scene và load thư viện vật liệu nhanh.';
       } else if (/\bai\b|llm|machine learning|học máy|deep learning/i.test(workloadCombined)) {
         workloadHeading = 'AI, học máy & chạy mô hình ngôn ngữ (LLM) cục bộ';
@@ -1528,36 +2019,36 @@ function getSmartLocalAdvisorReply(
         perfExpectation = '**Hiệu năng kỳ vọng:** Chạy tốt các mô hình LLM lượng tử hóa 7B–14B (Llama, Qwen, Mistral) hoặc Stable Diffusion XL ở tốc độ sinh token/ảnh ổn định tùy mức VRAM.';
         specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'VRAM lớn'} quyết định kích thước mô hình AI nạp thẳng lên GPU để suy luận tốc độ cao.`;
         specReasons.cpu = 'Đủ luồng xử lý tiền xử lý dữ liệu và điều phối pipeline AI không nghẽn cổ chai GPU.';
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} giúp giữ mô hình/dataset lớn trên RAM trước khi đẩy vào VRAM.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} giúp giữ mô hình/dataset lớn trên RAM trước khi đẩy vào VRAM.`;
         specReasons.storage = 'Ổ tốc độ cao dung lượng lớn chứa checkpoint mô hình (thường vài chục GB mỗi bộ) load nhanh.';
       } else if (isOfficeNoDiscreteGpu || /văn phòng|học tập|kế toán|excel|word/i.test(workloadCombined)) {
         workloadHeading = 'văn phòng, học tập & làm việc êm ái';
         whyFitParagraph =
           `Với nhu cầu văn phòng/học tập, điểm quan trọng nhất là tốc độ phản hồi tức thì khi mở trình duyệt nhiều tab, file Excel/Word nặng, hoạt động êm ái, tiết kiệm điện và bền bỉ. ` +
-          `Thay vì tốn tiền mua VGA rời không dùng hết, bộ PC đầu tư thẳng vào ${cpuP?.name || 'CPU có đồ họa tích hợp'}, ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} chạy Dual-Channel và SSD NVMe tốc độ cao — giúp máy chạy mượt trong ngân sách rất tiết kiệm và vẫn chừa nguồn/khe nâng thêm VGA rời nếu sau này cần.`;
+          `Thay vì tốn tiền mua VGA rời không dùng hết, bộ PC đầu tư thẳng vào ${cpuP?.name || 'CPU có đồ họa tích hợp'}, ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} và SSD NVMe tốc độ cao — giúp máy chạy mượt trong ngân sách rất tiết kiệm và vẫn chừa nguồn/khe nâng thêm VGA rời nếu sau này cần.`;
         perfExpectation = '**Hiệu năng kỳ vọng:** Khởi động Windows khoảng 8–12 giây, mở 20+ tab Chrome + Excel/Zoom mượt, chạy êm ái và tiết kiệm điện.';
         specReasons.cpu = 'Tích hợp sẵn nhân đồ họa gọn nhẹ, xung nhịp đơn nhân tốt xử lý Excel/Office nhanh và tiết kiệm ngân sách VGA.';
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel đảm bảo mở hàng chục tab trình duyệt và file dữ liệu không giật lag.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} đảm bảo mở hàng chục tab trình duyệt và file dữ liệu không giật lag.`;
         specReasons.storage = 'NVMe giúp mở Windows, phần mềm kế toán/văn phòng nhanh gấp nhiều lần HDD truyền thống.';
       } else if (isWorkstation) {
         workloadHeading = 'làm việc chuyên nghiệp & đa nhiệm hiệu suất cao (Workstation)';
         whyFitParagraph =
-          `Với ngân sách ${formatVnd(budget)} cho công việc chuyên nghiệp, cấu hình được cân đối theo hướng Workstation đa dụng: ưu tiên CPU nhiều nhân (${cpuP?.name || 'CPU đa nhân'}${cpuCores ? ` — ${cpuCores} nhân ${cpuThreads || ''} luồng` : ''}) để biên dịch/xử lý đa nhiệm nặng mượt mà, kết hợp ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} dung lượng lớn, SSD NVMe tốc độ cao và ${gpuP ? `${gpuP.name}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} chuẩn NVIDIA Studio/CUDA` : 'đồ họa tích hợp'} tương thích rộng từ đồ họa 2D/3D, dựng video tới phân tích dữ liệu & AI. ` +
+          `Với ngân sách ${formatVnd(budget)} cho công việc chuyên nghiệp, cấu hình được cân đối theo hướng Workstation đa dụng: ưu tiên CPU nhiều nhân (${cpuP?.name || 'CPU đa nhân'}${cpuCores ? ` — ${cpuCores} nhân ${cpuThreads || ''} luồng` : ''}) để biên dịch/xử lý đa nhiệm nặng mượt mà, kết hợp ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase}, SSD NVMe tốc độ cao và ${gpuP ? `${gpuP.name}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} chuẩn NVIDIA Studio/CUDA` : 'đồ họa tích hợp'} tương thích rộng từ đồ họa 2D/3D, dựng video tới phân tích dữ liệu & AI. ` +
           `*(Lưu ý: nếu công việc của bạn chủ yếu là văn phòng/lập trình web không cần đồ họa 3D/AI, bạn hoàn toàn có thể tiết kiệm hơn bằng cách cắt giảm VGA rời để chuyển ngân sách sang màn hình chuẩn màu hoặc RAM 64GB).*`;
         perfExpectation = '**Hiệu năng kỳ vọng:** Đa nhiệm nặng (lập trình, Docker/máy ảo, bảng tính lớn, Photoshop/Premiere/AutoCAD/Blender tầm trung–cao) phản hồi nhanh, ổn định khi chạy liên tục cả ngày làm việc.';
         specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'CPU đa nhân mạnh'} giúp xử lý song song nhiều ứng dụng công việc, biên dịch code, phân tích dữ liệu và render mượt mà.`;
         specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM ` : ''}hỗ trợ tăng tốc phần cứng CUDA/Studio ổn định cho bộ Adobe, CAD/3D, dựng video và chạy tác vụ AI khi cần.`;
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel thoải mái mở dự án nặng, nhiều tab/ứng dụng làm việc hoặc máy ảo cùng lúc.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} thoải mái mở dự án nặng, nhiều tab/ứng dụng làm việc hoặc máy ảo cùng lúc.`;
         specReasons.storage = storIsNvme ? 'SSD NVMe tốc độ đọc/ghi cao giúp mở Windows, dự án và thư viện dữ liệu gần như tức thì.' : 'Lưu trữ nhanh, ổn định cho dữ liệu công việc hằng ngày.';
       } else {
         workloadHeading = 'chơi game (Gaming eSports & AAA)';
         whyFitParagraph =
           `Khi build PC Gaming, VGA quyết định trực tiếp mức FPS và thiết lập đồ họa (khoảng 35–40% ngân sách), trong khi CPU có xung đơn nhân tốt giữ FPS tối thiểu ổn định không tụt khung hình giữa giao tranh. ` +
-          `Cấu hình này kết hợp ${gpuP?.name || 'VGA rời hiệu năng cao'}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} với ${cpuP?.name || 'CPU Gaming'} và ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} để tối đa số khung hình trên mỗi đồng chi phí, vượt trội về tản nhiệt và khả năng nâng cấp linh kiện lẻ về sau.`;
+          `Cấu hình này kết hợp ${gpuP?.name || 'VGA rời hiệu năng cao'}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} với ${cpuP?.name || 'CPU Gaming'} và ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} để tối đa số khung hình trên mỗi đồng chi phí, vượt trội về tản nhiệt và khả năng nâng cấp linh kiện lẻ về sau.`;
         perfExpectation = '**Hiệu năng kỳ vọng:** Game eSports (Valorant, LMHT, CS2) đạt khoảng 180–300+ FPS ở 1080p tận dụng màn hình 144Hz+; game AAA đạt khoảng 60–90+ FPS thiết lập High–Ultra ở 1080p (hoặc 1440p tùy tựa game/DLSS-FSR).';
         specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM` : 'VGA rời'} xử lý trực tiếp đồ họa 3D, kéo FPS mượt trong cả game eSports lẫn AAA.`;
         specReasons.cpu = 'Xung nhịp cao đảm bảo đẩy đủ khung hình cho VGA, không bị tụt FPS khi combat đông người.';
-        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel giúp tải map nhanh và giảm tình trạng khựng khung hình.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} ${ramChannelPhrase} giúp tải map nhanh và giảm tình trạng khựng khung hình.`;
         specReasons.storage = 'NVMe load game nặng nhanh gọn, giảm hẳn thời gian chờ màn chơi.';
       }
 
@@ -1598,9 +2089,22 @@ function getSmartLocalAdvisorReply(
           ? `Trước đó bạn nói ${formatVnd(userState.previousBudget)}, giờ là ${formatVnd(budget)}, mình lấy mức ${formatVnd(budget)} nhé.\n\n`
           : '';
 
+      const ramUpgradeAdvice =
+        ramSticks < 2
+          ? `gắn thêm 1 thanh RAM cùng loại để lên Dual-Channel (${(ramCap || 8) * 2}GB)`
+          : (ramCap || 0) < 32
+          ? 'nâng RAM lên 32GB nếu mở nhiều tác vụ/dự án nặng'
+          : `RAM ${ramCap}GB Dual-Channel đã rất dư dả, về sau chỉ cần ưu tiên nâng VGA hoặc thêm ổ SSD NVMe lưu trữ`;
+
       const balanceLine = slotsState.gpu
-        ? '**Phân tích cân đối:** CPU và VGA cùng phân khúc nên không thắt cổ chai; món đáng tăng tiền nhất là VGA (hoặc nâng RAM lên 32GB nếu còn 16GB) để nâng trần hiệu năng, món có thể hạ nhẹ ít ảnh hưởng nhất là Vỏ Case hoặc SSD dung lượng thấp hơn.'
-        : '**Phân tích cân đối:** Cấu hình dùng đồ họa tích hợp đúng nhu cầu gọn nhẹ, không lãng phí vào VGA rời; món đáng nâng nhất về sau là thêm thanh RAM hoặc gắn thêm VGA rời (nhờ nguồn đã chừa dư tải).';
+        ? `**Phân tích cân đối:** CPU và VGA cùng phân khúc (${report.bottleneck.level}); ${
+            (ramCap || 0) >= 32 && ramSticks >= 2
+              ? `${ramUpgradeAdvice}`
+              : `món đáng tăng tiền nhất về sau là VGA hoặc ${ramUpgradeAdvice}`
+          }; món có thể hạ nhẹ ít ảnh hưởng nhất là Vỏ Case hoặc dung lượng SSD.`
+        : `**Phân tích cân đối:** Cấu hình dùng đồ họa tích hợp giữ đúng trần ngân sách ${formatVnd(budget)} và không lãng phí; món đáng nâng cấp nhất về sau là gắn thêm **VGA rời** (nhờ nguồn ${psuWattLabel || 650}W đã chừa dư tải)${
+            ramSticks < 2 || (ramCap || 0) < 16 ? ` và ${ramUpgradeAdvice}` : ''
+          }.`;
 
       const actionIds = picked.map((p) => String(p.id));
       const actionBlock =

@@ -370,6 +370,7 @@ export async function POST(request: NextRequest) {
       !/\b(tư\s*vấn\s*lẻ|mua\s*lẻ|giá\s*bao\s*nhiêu|có\s*những\s*mẫu\s*nào|liệt\s*kê)\b/i.test(lowerMessage);
 
     const isStandaloneQuestion =
+      Boolean(currentIntent.isCompatibilityCheckQuery) ||
       Boolean(currentIntent.isComparison) ||
       Boolean(currentIntent.isPolicyQuestion) ||
       Boolean(currentIntent.isBrandAdviceQuestion) ||
