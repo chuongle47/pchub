@@ -1,7 +1,15 @@
 // PCHub AI Hardware & Commercial Query Parser
 // Extracts Category, Brand(s), Comparison intent, Price limits, and User Intent from natural language
 
-export type UserWorkload = 'gaming' | 'render_3d' | 'video_editing' | 'ai_dev' | 'streaming' | 'office' | 'general';
+export type UserWorkload =
+  | 'gaming'
+  | 'render_3d'
+  | 'video_editing'
+  | 'ai_dev'
+  | 'streaming'
+  | 'office'
+  | 'workstation'
+  | 'general';
 
 export interface ParsedUserIntent {
   category?:
@@ -124,6 +132,8 @@ function normalizeNaturalVietnamese(raw: string): string {
     .replace(/\bchoi\s*game\b/gi, 'chơi game')
     .replace(/\bdo\s*hoa\b/gi, 'đồ họa')
     .replace(/\bvan\s*phong\b/gi, 'văn phòng')
+    .replace(/\blam\s*viec\b/gi, 'làm việc')
+    .replace(/\bcong\s*viec\b/gi, 'công việc')
     .replace(/\bhoc\s*tap\b/gi, 'học tập')
     .replace(/\blap\s*trinh\b/gi, 'lập trình')
     .replace(/\bdung\s*phim\b/gi, 'dựng phim')
@@ -203,7 +213,7 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   // 2. Detect explicit PC Build intent vs single component/comparison intent
   const hasBudgetInQuery = /\b(\d+(?:[.,]\d+)?)\s*(triệu|tr|m|củ)\b/i.test(lower);
   const hasWorkloadKeyword =
-    /\b(gaming|chơi\s*game|game|valorant|cs2|lmht|lol|pubg|aaa|đồ\s*họa|render|blender|3d|dựng\s*phim|premiere|davinci|photoshop|văn\s*phòng|học\s*tập|kế\s*toán|lập\s*trình|code|docker|chạy\s*ai|llm|stream|làm\s*việc)\b/i.test(
+    /\b(gaming|chơi\s*game|game|valorant|cs2|lmht|lol|pubg|aaa|đồ\s*họa|render|blender|3d|dựng\s*phim|premiere|davinci|photoshop|văn\s*phòng|học\s*tập|kế\s*toán|lập\s*trình|code|docker|chạy\s*ai|llm|stream|làm\s*việc|workstation|công\s*việc|đa\s*nhiệm)\b/i.test(
       lower
     );
   const isAskingSingleComponentForPc =
@@ -418,6 +428,14 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
   ) {
     workload = 'office';
     workloadName = 'Văn phòng, Kế toán đa nhiệm & Học tập yên tĩnh';
+  } else if (
+    lower.includes('làm việc') ||
+    lower.includes('workstation') ||
+    lower.includes('công việc') ||
+    lower.includes('đa nhiệm')
+  ) {
+    workload = 'workstation';
+    workloadName = 'Làm việc chuyên nghiệp, Đa nhiệm & Sáng tạo nội dung';
   }
 
   // 6. Detect Aesthetic

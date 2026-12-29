@@ -321,10 +321,10 @@ ${compatReportText}
   }
 
   const candidateModels = [
-    'gemini-flash-lite-latest',
     'gemini-3.1-flash-lite-preview',
-    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
   ];
 
   const baseContents: any[] = [
@@ -338,11 +338,11 @@ ${compatReportText}
     { role: 'user', parts: [{ text: message }] },
   ];
 
-  const overallDeadline = Date.now() + 15000;
+  const overallDeadline = Date.now() + 18000;
 
   for (const model of candidateModels) {
     const remainingMs = overallDeadline - Date.now();
-    if (remainingMs < 2000) break;
+    if (remainingMs < 2500) break;
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
       const response = await fetch(url, {
@@ -356,10 +356,11 @@ ${compatReportText}
             maxOutputTokens: 2200,
           },
         }),
-        signal: AbortSignal.timeout(Math.min(8500, remainingMs)),
+        signal: AbortSignal.timeout(Math.min(10500, remainingMs)),
       });
 
       if (!response.ok) {
+        console.warn(`[PCHub AI] Model ${model} returned HTTP ${response.status}`);
         continue;
       }
 
@@ -980,7 +981,13 @@ function getSmartLocalAdvisorReply(
     const isIntelPrefer = /\b(intel|core i|core ultra)\b/i.test(lowerMsg) || userState.preferredCpuBrand === 'intel';
     const isAmdPrefer = /\b(amd|ryzen|athlon)\b/i.test(lowerMsg) || userState.preferredCpuBrand === 'amd';
     const avoidedBrandsLower = userState.avoidedBrands.map((b) => b.toLowerCase());
-    const workloadCombined = `${intent.workload || ''} ${userState.workload || ''} ${lowerMsg}`.toLowerCase();
+    const workloadCombined = intent.workload
+      ? `${intent.workload} ${lowerMsg}`.toLowerCase()
+      : `${userState.workload || ''} ${lowerMsg}`.toLowerCase();
+    const isWorkstation =
+      intent.workload === 'workstation' ||
+      (/làm\s*việc|workstation|công\s*việc|đa\s*nhiệm/i.test(workloadCombined) &&
+        !/gaming|chơi\s*game|\bgame\b|valorant|cs2|lol|lmht|pubg/i.test(workloadCombined));
     const isHeavyGpu =
       intent.workload === 'render_3d' ||
       intent.workload === 'ai_dev' ||
@@ -989,6 +996,7 @@ function getSmartLocalAdvisorReply(
     const isOfficeNoDiscreteGpu =
       (intent.workload === 'office' || /văn phòng|học tập|kế toán|excel|word|lướt web|êm ái|nhẹ nhàng/i.test(workloadCombined)) &&
       !isHeavyGpu &&
+      !isWorkstation &&
       budget <= 14000000 &&
       !/\b(rtx|gtx|rx\s*\d|vga|card màn|chơi game|gaming|valorant|cs2|lol|lmht|pubg|dota)\b/i.test(workloadCombined);
 
@@ -1094,7 +1102,7 @@ function getSmartLocalAdvisorReply(
             if (isHeavyGpu && budget >= 18000000 && sp.type === 'SSD_SATA') return false;
           }
 
-          if (slot === 'gpu' && /ai|llm|cuda|blender|3d/i.test(workloadCombined) && !isAmdPrefer) {
+          if (slot === 'gpu' && (isWorkstation || /ai|llm|cuda|blender|3d/i.test(workloadCombined)) && !isAmdPrefer) {
             const hasNvidiaInStock = inStockCatalog.some(
               (g) => slotOfProduct(g) === 'gpu' && /rtx|nvidia|geforce/i.test(`${g.brand_name || ''} ${g.name}`)
             );
@@ -1110,6 +1118,7 @@ function getSmartLocalAdvisorReply(
 
     const prefer32GbRam =
       isHeavyGpu ||
+      isWorkstation ||
       budget >= 19000000 ||
       /32gb|blender|premiere|davinci|after effects|3d|render|ai|llm|docker|vm|máy ảo|data/i.test(workloadCombined);
 
@@ -1132,7 +1141,7 @@ function getSmartLocalAdvisorReply(
           if (/\b\d{4,5}T\b/i.test(a.name)) scoreA += 900000;
           if (/\b\d{4,5}T\b/i.test(b.name)) scoreB += 900000;
         }
-        if (slotHint === 'gpu' && /ai|llm|cuda|blender|3d/i.test(workloadCombined)) {
+        if (slotHint === 'gpu' && (isWorkstation || /ai|llm|cuda|blender|3d/i.test(workloadCombined))) {
           if (/rtx|nvidia|geforce/i.test(a.name)) scoreA -= 900000;
           if (/rtx|nvidia|geforce/i.test(b.name)) scoreB -= 900000;
         }
@@ -1151,6 +1160,17 @@ function getSmartLocalAdvisorReply(
         psu: 0.09,
         case: 0.06,
         cooling: 0.04,
+      }
+      : isWorkstation
+      ? {
+        gpu: 0.3,
+        cpu: 0.27,
+        mainboard: 0.13,
+        ram: 0.11,
+        storage: 0.08,
+        psu: 0.05,
+        case: 0.03,
+        cooling: 0.03,
       }
       : {
         gpu: isHeavyGpu ? 0.39 : 0.35,
@@ -1307,7 +1327,7 @@ function getSmartLocalAdvisorReply(
         ).filter((p) => {
           if (p.price >= cur.price) return false;
           if (slot === 'psu' && (extractWattage(p) || 0) < rep.recommendedPsu) return false;
-          if (slot === 'gpu' && /ai|llm|cuda|blender|3d/i.test(workloadCombined) && !isAmdPrefer) {
+          if (slot === 'gpu' && (isWorkstation || /ai|llm|cuda|blender|3d/i.test(workloadCombined)) && !isAmdPrefer) {
             const hasNvidiaInStock = inStockCatalog.some(
               (g) => slotOfProduct(g) === 'gpu' && /rtx|nvidia|geforce/i.test(`${g.brand_name || ''} ${g.name}`)
             );
@@ -1519,6 +1539,16 @@ function getSmartLocalAdvisorReply(
         specReasons.cpu = 'Tích hợp sẵn nhân đồ họa gọn nhẹ, xung nhịp đơn nhân tốt xử lý Excel/Office nhanh và tiết kiệm ngân sách VGA.';
         specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel đảm bảo mở hàng chục tab trình duyệt và file dữ liệu không giật lag.`;
         specReasons.storage = 'NVMe giúp mở Windows, phần mềm kế toán/văn phòng nhanh gấp nhiều lần HDD truyền thống.';
+      } else if (isWorkstation) {
+        workloadHeading = 'làm việc chuyên nghiệp & đa nhiệm hiệu suất cao (Workstation)';
+        whyFitParagraph =
+          `Với ngân sách ${formatVnd(budget)} cho công việc chuyên nghiệp, cấu hình được cân đối theo hướng Workstation đa dụng: ưu tiên CPU nhiều nhân (${cpuP?.name || 'CPU đa nhân'}${cpuCores ? ` — ${cpuCores} nhân ${cpuThreads || ''} luồng` : ''}) để biên dịch/xử lý đa nhiệm nặng mượt mà, kết hợp ${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} dung lượng lớn, SSD NVMe tốc độ cao và ${gpuP ? `${gpuP.name}${gpuVram ? ` (${gpuVram}GB VRAM)` : ''} chuẩn NVIDIA Studio/CUDA` : 'đồ họa tích hợp'} tương thích rộng từ đồ họa 2D/3D, dựng video tới phân tích dữ liệu & AI. ` +
+          `*(Lưu ý: nếu công việc của bạn chủ yếu là văn phòng/lập trình web không cần đồ họa 3D/AI, bạn hoàn toàn có thể tiết kiệm hơn bằng cách cắt giảm VGA rời để chuyển ngân sách sang màn hình chuẩn màu hoặc RAM 64GB).*`;
+        perfExpectation = '**Hiệu năng kỳ vọng:** Đa nhiệm nặng (lập trình, Docker/máy ảo, bảng tính lớn, Photoshop/Premiere/AutoCAD/Blender tầm trung–cao) phản hồi nhanh, ổn định khi chạy liên tục cả ngày làm việc.';
+        specReasons.cpu = `${cpuCores ? `${cpuCores} nhân ${cpuThreads || ''} luồng` : 'CPU đa nhân mạnh'} giúp xử lý song song nhiều ứng dụng công việc, biên dịch code, phân tích dữ liệu và render mượt mà.`;
+        specReasons.gpu = `${gpuVram ? `${gpuVram}GB VRAM ` : ''}hỗ trợ tăng tốc phần cứng CUDA/Studio ổn định cho bộ Adobe, CAD/3D, dựng video và chạy tác vụ AI khi cần.`;
+        specReasons.ram = `${ramCap ? `${ramCap}GB ` : ''}${ramDdrLabel} Dual-Channel thoải mái mở dự án nặng, nhiều tab/ứng dụng làm việc hoặc máy ảo cùng lúc.`;
+        specReasons.storage = storIsNvme ? 'SSD NVMe tốc độ đọc/ghi cao giúp mở Windows, dự án và thư viện dữ liệu gần như tức thì.' : 'Lưu trữ nhanh, ổn định cho dữ liệu công việc hằng ngày.';
       } else {
         workloadHeading = 'chơi game (Gaming eSports & AAA)';
         whyFitParagraph =
@@ -1584,6 +1614,10 @@ function getSmartLocalAdvisorReply(
           ? ` *(Tổng tiền chỉ tính phần linh kiện mua mới, không gồm **${reusedLabels.join(', ')}** bạn đã có sẵn)*`
           : '';
 
+      const closingQuestion = isWorkstation
+        ? 'Công việc chính của bạn nghiêng về nhóm nào (Lập trình/Docker, Đồ họa 2D/3D, Dựng phim hay Văn phòng/Dữ liệu) để mình tinh chỉnh sát hơn — ví dụ giảm VGA nếu không cần đồ họa nặng hoặc nâng RAM lên 64GB nhé?'
+        : 'Bạn có muốn chốt cấu hình này đưa sang PC Builder hoặc đổi món nào theo hãng bạn thích không?';
+
       return {
         text:
           `${contradictionNote}` +
@@ -1597,7 +1631,7 @@ function getSmartLocalAdvisorReply(
           `**Đánh giá mức độ tương thích phần cứng:**\n${formattedReport}\n\n` +
           `${perfExpectation}\n\n` +
           `${balanceLine}\n\n` +
-          `Bạn có muốn chốt cấu hình này đưa sang PC Builder hoặc đổi món nào theo hãng bạn thích không?${actionBlock}`,
+          `${closingQuestion}${actionBlock}`,
         modelUsed: 'local-rule-advisor',
         verifiedBuildProducts: picked,
         verifiedCompatReport: report,

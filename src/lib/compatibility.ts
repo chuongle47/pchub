@@ -795,7 +795,15 @@ export function buildUserStateSummary(
   ];
 
   for (const turn of userTurns) {
-    const low = turn.toLowerCase();
+    const low = turn
+      .toLowerCase()
+      .replace(/\blam\s*viec\b/gi, 'làm việc')
+      .replace(/\bcong\s*viec\b/gi, 'công việc')
+      .replace(/\bchoi\s*game\b/gi, 'chơi game')
+      .replace(/\bdo\s*hoa\b/gi, 'đồ họa')
+      .replace(/\bvan\s*phong\b/gi, 'văn phòng')
+      .replace(/\blap\s*trinh\b/gi, 'lập trình')
+      .replace(/\bdung\s*phim\b/gi, 'dựng phim');
     const standalonePartTurn = isStandalonePartOrComparisonTurn(low);
 
     // Only treat price as a full-PC build budget when the turn is NOT a single-part / comparison price query!
@@ -814,6 +822,7 @@ export function buildUserStateSummary(
     else if (/docker|máy ảo|android|lập trình|code|dev/i.test(low)) workload = 'Lập trình / Dev';
     else if (/python|pandas|data|dữ liệu|nas|lưu trữ|server/i.test(low)) workload = 'Dữ liệu / NAS / Máy chủ';
     else if (/văn phòng|học tập|kế toán|excel|word|nhẹ/i.test(low)) workload = 'Văn phòng / Học tập';
+    else if (/làm\s*việc|workstation|công\s*việc|đa\s*nhiệm/i.test(low)) workload = 'Làm việc chuyên nghiệp / Đa nhiệm';
     else if (/valorant|cs2|lol|lmht|dota|esports|aaa|game|gaming|chơi game|stream/i.test(low)) workload = 'Gaming';
 
     for (const sw of [

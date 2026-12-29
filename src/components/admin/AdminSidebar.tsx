@@ -24,6 +24,7 @@ import {
   MessageSquare,
   Star,
   Bot,
+  Image as ImageIcon,
   X,
 } from 'lucide-react';
 
@@ -60,6 +61,7 @@ export function AdminSidebar({
       pathname.startsWith('/admin/categories') ||
       pathname.startsWith('/admin/brands'),
     Marketing:
+      pathname.startsWith('/admin/banners') ||
       pathname.startsWith('/admin/promotions') ||
       pathname.startsWith('/admin/flash-sales') ||
       pathname.startsWith('/admin/coupons'),
@@ -121,9 +123,10 @@ export function AdminSidebar({
     },
     {
       name: 'Marketing',
-      href: '/admin/flash-sales',
+      href: '/admin/banners',
       icon: Megaphone,
       subItems: [
+        { name: 'Banner trang chủ', href: '/admin/banners', icon: ImageIcon },
         { name: 'Khuyến mãi & Banner', href: '/admin/promotions', icon: Tag },
         { name: 'Flash Sale giờ vàng', href: '/admin/flash-sales', icon: Zap },
         { name: 'Mã giảm giá (Coupon)', href: '/admin/coupons', icon: Ticket },

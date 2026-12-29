@@ -8,6 +8,7 @@ import AIBuilderPreview from '@/components/home/AIBuilderPreview';
 import BlogSection from '@/components/home/BlogSection';
 import BrandStrip from '@/components/home/BrandStrip';
 import { createClient } from '@/lib/supabase/server';
+import { getHomeBannersAction } from '@/lib/actions/admin-banners';
 
 export const metadata: Metadata = {
   title: 'PCHub — Linh kiện PC chính hãng | AI tư vấn tương thích 24/7',
@@ -136,12 +137,16 @@ async function getFlashSaleData() {
 }
 
 export default async function HomePage() {
-  const flashSaleData = await getFlashSaleData();
+  const [flashSaleData, allBanners] = await Promise.all([
+    getFlashSaleData(),
+    getHomeBannersAction(),
+  ]);
+  const activeBanners = allBanners.filter((b) => b.is_active);
 
   return (
     <>
       {/* 1. HERO SLIDER — Full width auto-play */}
-      <HeroSlider />
+      <HeroSlider initialBanners={activeBanners} />
 
       {/* 2. FLASH SALE — compact product strip */}
       <FlashSaleSection initialData={flashSaleData} />
