@@ -254,11 +254,17 @@ export function BannerManager({ initialBanners }: { initialBanners: HomeBannerIt
                 )}
               </div>
             </div>
-            <div className="h-44 rounded-xl overflow-hidden border border-white/15 bg-slate-900">
+            <div className="relative h-48 rounded-xl overflow-hidden border border-white/15 bg-slate-900">
+              <img
+                src={editing.imageUrl || '/images/hero-pc.jpg'}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover blur-xl brightness-75 scale-110 pointer-events-none"
+              />
               <img
                 src={editing.imageUrl || '/images/hero-pc.jpg'}
                 alt="Xem trước banner"
-                className="w-full h-full object-cover"
+                className="relative z-10 w-full h-full object-contain"
                 onError={(e) => {
                   e.currentTarget.src = '/images/hero-pc.jpg';
                 }}
@@ -471,15 +477,23 @@ export function BannerManager({ initialBanners }: { initialBanners: HomeBannerIt
                   className="lg:col-span-4 p-4 flex items-center justify-center relative"
                   style={{ background: item.bgGradient }}
                 >
-                  <img
-                    src={item.imageUrl}
-                    alt={item.titleLine1}
-                    className="w-full h-36 object-cover rounded-xl border border-white/20 shadow-md"
-                    onError={(e) => {
-                      e.currentTarget.src = '/images/hero-pc.jpg';
-                    }}
-                  />
-                  <span className="absolute top-3 left-3 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-bold">
+                  <div className="relative w-full h-36 rounded-xl overflow-hidden border border-white/20 shadow-md bg-slate-900">
+                    <img
+                      src={item.imageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover blur-lg brightness-75 scale-110 pointer-events-none"
+                    />
+                    <img
+                      src={item.imageUrl}
+                      alt={item.titleLine1}
+                      className="relative z-10 w-full h-full object-contain"
+                      onError={(e) => {
+                        e.currentTarget.src = '/images/hero-pc.jpg';
+                      }}
+                    />
+                  </div>
+                  <span className="absolute top-3 left-3 z-20 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-bold">
                     Slide #{idx + 1}
                   </span>
                 </div>

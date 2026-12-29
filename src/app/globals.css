@@ -2079,8 +2079,8 @@ input, textarea, select {
 /* Hero & Feature Section Layouts */
 .home-hero-grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 36px;
 }
 
 @media (max-width: 1024px) {

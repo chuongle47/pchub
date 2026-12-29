@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Bot, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useUIStore } from '@/lib/store';
@@ -17,9 +17,28 @@ export default function HeroSlider({ initialBanners }: HeroSliderProps) {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [imgRatio, setImgRatio] = useState<number>(16 / 9);
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
 
   const safeIndex = activeIndex >= slides.length ? 0 : activeIndex;
   const activeBanner = slides[safeIndex] || DEFAULT_HOME_BANNERS[0];
+  const currentImgSrc = activeBanner.imageUrl || '/images/hero-pc.jpg';
+
+  const updateRatioFromImage = (img: HTMLImageElement | null) => {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    if (Number.isFinite(ratio) && ratio > 0.2 && ratio < 10) {
+      setImgRatio(ratio);
+    }
+  };
+
+  useEffect(() => {
+    if (heroImgRef.current?.complete && heroImgRef.current.naturalWidth > 0) {
+      updateRatioFromImage(heroImgRef.current);
+    } else {
+      setImgRatio(16 / 9);
+    }
+  }, [currentImgSrc]);
 
   useEffect(() => {
     if (slides.length <= 1 || paused) return;
@@ -210,44 +229,74 @@ export default function HeroSlider({ initialBanners }: HeroSliderProps) {
           </div>
         </div>
 
-        {/* Right Column: Hero Visual Graphic */}
+        {/* Right Column: Hero Visual Graphic (Auto-fit to image aspect ratio without cropping) */}
         <div
           style={{
             position: 'relative',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
+            width: '100%',
           }}
         >
-          <div
-            style={{
-              position: 'relative',
-              width: '100%',
-              maxWidth: '520px',
-              height: '285px',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow:
-                '0 12px 30px rgba(15, 23, 42, 0.3), 0 0 25px rgba(56, 189, 248, 0.2)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              background: '#0f172a',
-            }}
-          >
-            <img
-              key={activeBanner.id}
-              src={activeBanner.imageUrl || '/images/hero-pc.jpg'}
-              alt={activeBanner.titleLine1 || 'Linh kiện PC chính hãng tại PCHub'}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                objectPosition: 'center',
-              }}
-              onError={(e) => {
-                e.currentTarget.src = '/images/gpu-strix.jpg';
-              }}
-            />
-          </div>
+          {(() => {
+            const clampedRatio = Math.min(2.1, Math.max(1.35, imgRatio));
+            const idealMaxWidth = Math.min(580, Math.round(340 * clampedRatio));
+            return (
+              <div
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  maxWidth: `${idealMaxWidth}px`,
+                  aspectRatio: `${clampedRatio}`,
+                  maxHeight: '340px',
+                  borderRadius: '16px',
+                  overflow: 'hidden',
+                  boxShadow:
+                    '0 14px 34px rgba(15, 23, 42, 0.35), 0 0 28px rgba(56, 189, 248, 0.22)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)',
+                  background: '#0f172a',
+                }}
+              >
+                {/* Blurred ambient backdrop to fill any edge area seamlessly */}
+                <img
+                  src={currentImgSrc}
+                  alt=""
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    filter: 'blur(22px) brightness(0.72)',
+                    transform: 'scale(1.14)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                {/* Sharp foreground image auto-fitted cleanly without cropping */}
+                <img
+                  ref={heroImgRef}
+                  key={activeBanner.id}
+                  src={currentImgSrc}
+                  alt={activeBanner.titleLine1 || 'Linh kiện PC chính hãng tại PCHub'}
+                  onLoad={(e) => updateRatioFromImage(e.currentTarget)}
+                  style={{
+                    position: 'relative',
+                    zIndex: 1,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    objectPosition: 'center',
+                    display: 'block',
+                  }}
+                  onError={(e) => {
+                    e.currentTarget.src = '/images/gpu-strix.jpg';
+                  }}
+                />
+              </div>
+            );
+          })()}
         </div>
       </div>
 
