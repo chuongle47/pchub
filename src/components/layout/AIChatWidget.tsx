@@ -417,7 +417,7 @@ export default function AIChatWidget() {
 
   const handleAddToCart = (e: React.MouseEvent, prod: RecommendedProduct) => {
     e.stopPropagation();
-    addItemToCart({
+    const added = addItemToCart({
       id: prod.id,
       name: prod.name,
       price: prod.price || 0,
@@ -428,6 +428,7 @@ export default function AIChatWidget() {
       brand: prod.brand_name,
       quantity: 1,
     });
+    if (!added) return;
     setAddedId(prod.id);
     setTimeout(() => setAddedId(null), 2000);
   };

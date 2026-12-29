@@ -384,7 +384,7 @@ export default function CompareClient() {
   };
 
   const handleAddToCart = (product: CompareProduct) => {
-    addItem({
+    const added = addItem({
       id: product.id,
       name: product.name,
       price: product.price,
@@ -393,6 +393,7 @@ export default function CompareClient() {
       brand: product.brand,
       slug: product.slug,
     });
+    if (!added) return;
     setCartOpen(true);
   };
 

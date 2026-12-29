@@ -254,7 +254,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
   };
 
   const handleAddToCart = () => {
-    addItem({
+    const added = addItem({
       id: product.id,
       name: product.name,
       price: currentPrice,
@@ -265,13 +265,14 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
       slug: product.slug,
       quantity,
     });
+    if (!added) return;
     setCartOpen(true);
     setAddedNotice(`Đã thêm ${quantity}x sản phẩm vào giỏ hàng!`);
     setTimeout(() => setAddedNotice(null), 2500);
   };
 
   const handleBuyNow = () => {
-    addItem({
+    const added = addItem({
       id: product.id,
       name: product.name,
       price: currentPrice,
@@ -282,6 +283,7 @@ export default function ProductDetailView({ product, relatedProducts = [] }: Pro
       slug: product.slug,
       quantity,
     });
+    if (!added) return;
     router.push('/thanh-toan');
   };
 

@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X, ShoppingCart, Trash2, Plus, Minus } from 'lucide-react';
-import { useCartStore } from '@/lib/store';
+import { useCartStore, useAuthStore } from '@/lib/store';
 
 export default function CartDrawer() {
   const { items, isOpen, setOpen, removeItem, updateQty, total } = useCartStore();
+  const authUser = useAuthStore((s) => s.user);
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
@@ -15,7 +16,8 @@ export default function CartDrawer() {
 
   if (!isHydrated || !isOpen) return null;
 
-  const totalPrice = total();
+  const visibleItems = authUser ? items : [];
+  const totalPrice = authUser ? total() : 0;
 
   return (
     <>
@@ -57,7 +59,7 @@ export default function CartDrawer() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <ShoppingCart size={20} color="#fff" />
             <span style={{ fontWeight: 800, fontSize: '16px', color: '#fff' }}>
-              Giỏ hàng ({items.reduce((s, i) => s + i.quantity, 0)})
+              Giỏ hàng ({visibleItems.reduce((s, i) => s + i.quantity, 0)})
             </span>
           </div>
           <button
@@ -80,7 +82,40 @@ export default function CartDrawer() {
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
-          {items.length === 0 ? (
+          {!authUser ? (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '60%',
+              color: '#64748b',
+              gap: '12px',
+              padding: '0 16px',
+            }}>
+              <ShoppingCart size={48} strokeWidth={1.2} color="#2563eb" />
+              <p style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>Vui lòng đăng nhập</p>
+              <p style={{ fontSize: '13px', textAlign: 'center', lineHeight: 1.5 }}>
+                Bạn cần đăng nhập tài khoản PCHub để thêm sản phẩm vào giỏ hàng và đặt mua.
+              </p>
+              <Link
+                href="/login?reason=cart_login_required&next=%2Fgio-hang"
+                onClick={() => setOpen(false)}
+                style={{
+                  marginTop: '6px',
+                  padding: '10px 22px',
+                  borderRadius: '10px',
+                  background: '#2563eb',
+                  color: '#fff',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  textDecoration: 'none',
+                }}
+              >
+                Đăng nhập ngay
+              </Link>
+            </div>
+          ) : visibleItems.length === 0 ? (
             <div style={{
               display: 'flex',
               flexDirection: 'column',
@@ -221,7 +256,7 @@ export default function CartDrawer() {
         </div>
 
         {/* Footer */}
-        {items.length > 0 && (
+        {visibleItems.length > 0 && (
           <div style={{
             padding: '16px 20px',
             borderTop: '1px solid #f1f5f9',

@@ -85,8 +85,8 @@ export default function CartPage() {
         });
         setVoucherError('');
         setVoucherInput('');
-    setVoucherNotice({ type: 'success', message: 'Mã giảm giá đã được áp dụng thành công!' });
-    setTimeout(() => setVoucherNotice(null), 4000);
+        setVoucherNotice({ type: 'success', message: 'Mã giảm giá đã được áp dụng thành công!' });
+        setTimeout(() => setVoucherNotice(null), 4000);
         return;
       } else if (data.error) {
         setVoucherError(data.error);
@@ -141,6 +141,29 @@ export default function CartPage() {
     setCheckoutError(null);
     router.push('/thanh-toan');
   };
+
+  if (!user) {
+    return (
+      <div style={{ minHeight: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+        <div style={{ textAlign: 'center', padding: '40px', maxWidth: '460px' }}>
+          <ShoppingBag size={72} color="#2563eb" style={{ margin: '0 auto 20px', opacity: 0.85 }} />
+          <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginBottom: '10px' }}>
+            Vui lòng đăng nhập để xem giỏ hàng
+          </h1>
+          <p style={{ color: '#64748b', marginBottom: '24px', fontSize: '14px', lineHeight: 1.6 }}>
+            Bạn cần đăng nhập tài khoản PCHub để thêm sản phẩm vào giỏ hàng và đặt mua linh kiện.
+          </p>
+          <Link href="/login?reason=cart_login_required&next=%2Fgio-hang" style={{
+            display: 'inline-flex', alignItems: 'center', gap: '8px',
+            background: '#2563eb', color: '#fff', textDecoration: 'none',
+            padding: '12px 28px', borderRadius: '10px', fontWeight: 700, fontSize: '14px',
+          }}>
+            Đăng nhập ngay
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!items.length) {
     return (

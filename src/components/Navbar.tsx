@@ -60,7 +60,17 @@ export default function Navbar() {
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((userData) => {
-        if (!mounted || !userData?.id) return;
+        if (!mounted) return;
+        if (!userData?.id) {
+          if (useAuthStore.getState().user) {
+            setAuthUser(null);
+          } else if (useCartStore.getState().items.length > 0) {
+            useCartStore.getState().clearCart();
+            try { localStorage.removeItem('pchub-cart'); } catch {}
+          }
+          syncUserWishlist(null);
+          return;
+        }
         const current = useAuthStore.getState().user;
         if (!current || current.id !== userData.id || current.email !== userData.email) {
           setAuthUser(userData);
@@ -76,7 +86,7 @@ export default function Navbar() {
     };
   }, [setAuthUser, syncUserWishlist]);
 
-  const cartCount = isHydrated ? cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0) : 0;
+  const cartCount = isHydrated && authUser ? cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0) : 0;
   const visibleWishlistCount = isHydrated ? wishlistCount : 0;
   const isAuthPage = pathname === '/login' || pathname === '/register';
 

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Heart, ShoppingCart, Check, Zap, PlusCircle } from 'lucide-react';
-import { useCartStore, useWishlistStore, useCompareStore } from '@/lib/store';
+import { useCartStore, useWishlistStore, useCompareStore, useAuthStore } from '@/lib/store';
 import { getProductOriginalPrice, getProductImage } from '@/lib/product-ui';
 
 export interface ProductCardProps {
@@ -148,6 +148,12 @@ export default function ProductCard({
     e.preventDefault();
     e.stopPropagation();
 
+    if (!useAuthStore.getState().user) {
+      const nextUrl = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
+      router.push(`/login?reason=cart_login_required&next=${encodeURIComponent(nextUrl)}`);
+      return;
+    }
+
     if (onAddToCart) {
       onAddToCart(e, {
         id,
@@ -160,7 +166,7 @@ export default function ProductCard({
         brand: displayBrand,
       });
     } else {
-      addItem({
+      const added = addItem({
         id,
         name,
         price,
@@ -170,6 +176,7 @@ export default function ProductCard({
         brand: displayBrand,
         slug,
       });
+      if (!added) return;
       setCartOpen(true);
     }
 
@@ -182,7 +189,7 @@ export default function ProductCard({
     e.preventDefault();
     e.stopPropagation();
 
-    addItem({
+    const added = addItem({
       id,
       name,
       price,
@@ -192,6 +199,7 @@ export default function ProductCard({
       brand: displayBrand,
       slug,
     });
+    if (!added) return;
     router.push('/thanh-toan');
   };
 

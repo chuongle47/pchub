@@ -838,13 +838,14 @@ export function PromotionHubView({
 
                           <button
                             onClick={() => {
-                              addItemToCart({
+                              const added = addItemToCart({
                                 id: `promo-item-${idx}`,
                                 name: item.name,
                                 price: item.salePrice,
                                 image: item.image,
                                 quantity: 1,
                               });
+                              if (!added) return;
                               alert(`Đã thêm "${item.name}" vào giỏ hàng!`);
                             }}
                             style={{ padding: '7px 14px' }}

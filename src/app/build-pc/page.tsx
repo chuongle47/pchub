@@ -10,7 +10,7 @@ import {
   Save, FolderOpen, Minus, X, Share2, Copy, Link as LinkIcon, QrCode, ExternalLink
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCartStore } from '@/lib/store';
+import { useCartStore, useAuthStore } from '@/lib/store';
 import ComponentSelectorModal, { getProductAiCompatibilityInfo } from '@/components/builder/ComponentSelectorModal';
 import CompatibilityReportModal from '@/components/builder/CompatibilityReportModal';
 import CartChoiceModal from '@/components/builder/CartChoiceModal';
@@ -652,21 +652,34 @@ export default function BuildPcPage() {
       return;
     }
 
+    if (!useAuthStore.getState().user) {
+      router.push('/login?reason=cart_login_required&next=%2Fbuild-pc');
+      return;
+    }
+
     setShowCartChoiceModal(true);
   };
 
   const handleCheckoutBuildOnly = (pcQuantity: number = 1) => {
+    if (!useAuthStore.getState().user) {
+      router.push('/login?reason=cart_login_required&next=%2Fbuild-pc');
+      return;
+    }
     const itemsToAdd = getSelectedBuildItems(pcQuantity);
     clearCart();
-    addMultipleItems(itemsToAdd);
+    if (!addMultipleItems(itemsToAdd)) return;
     setShowCartChoiceModal(false);
     router.push('/thanh-toan');
   };
 
   const handleAddToCartBuildOnly = (pcQuantity: number = 1) => {
+    if (!useAuthStore.getState().user) {
+      router.push('/login?reason=cart_login_required&next=%2Fbuild-pc');
+      return;
+    }
     const itemsToAdd = getSelectedBuildItems(pcQuantity);
     clearCart();
-    addMultipleItems(itemsToAdd);
+    if (!addMultipleItems(itemsToAdd)) return;
     setShowCartChoiceModal(false);
     setCartOpen(true);
     const totalAddedCount = itemsToAdd.reduce((sum, i) => sum + i.quantity, 0);
@@ -676,14 +689,14 @@ export default function BuildPcPage() {
 
   const handleCheckoutAll = (pcQuantity: number = 1) => {
     const itemsToAdd = getSelectedBuildItems(pcQuantity);
-    addMultipleItems(itemsToAdd);
+    if (!addMultipleItems(itemsToAdd)) return;
     setShowCartChoiceModal(false);
     router.push('/thanh-toan');
   };
 
   const handleAddToCartAll = (pcQuantity: number = 1) => {
     const itemsToAdd = getSelectedBuildItems(pcQuantity);
-    addMultipleItems(itemsToAdd);
+    if (!addMultipleItems(itemsToAdd)) return;
     setShowCartChoiceModal(false);
     setCartOpen(true);
     const totalAddedCount = itemsToAdd.reduce((sum, i) => sum + i.quantity, 0);

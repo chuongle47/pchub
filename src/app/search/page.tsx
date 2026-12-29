@@ -265,7 +265,7 @@ function SearchContent() {
   const handleAddToCart = (e: React.MouseEvent, product: any) => {
     e.preventDefault();
     e.stopPropagation();
-    addItemToCart({
+    const added = addItemToCart({
       id: product.id,
       name: product.name,
       slug: product.slug,
@@ -274,6 +274,7 @@ function SearchContent() {
       category: product.categoryName || product.category,
       brand: product.brandName || product.brand,
     });
+    if (!added) return;
     setToastMessage(`Đã thêm "${product.name.slice(0, 30)}..." vào giỏ hàng`);
     setTimeout(() => setToastMessage(null), 3000);
   };

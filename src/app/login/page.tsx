@@ -225,8 +225,9 @@ function LoginForm() {
           </p>
         </div>
 
-        {/* Checkout login notice */}
-        {searchParams.get('reason') === 'checkout_login_required' && !error && (
+        {/* Cart / Checkout login notice */}
+        {(searchParams.get('reason') === 'checkout_login_required' ||
+          searchParams.get('reason') === 'cart_login_required') && !error && (
           <div style={{
             background: '#eff6ff',
             border: '1px solid #bfdbfe',
@@ -238,7 +239,9 @@ function LoginForm() {
             marginBottom: '18px',
             lineHeight: '1.5',
           }}>
-            Vui lòng đăng nhập tài khoản PCHub để tiếp tục đặt hàng và thanh toán.
+            {searchParams.get('reason') === 'cart_login_required'
+              ? 'Vui lòng đăng nhập tài khoản PCHub để thêm sản phẩm vào giỏ hàng và mua sắm.'
+              : 'Vui lòng đăng nhập tài khoản PCHub để tiếp tục đặt hàng và thanh toán.'}
           </div>
         )}
 

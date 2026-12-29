@@ -19,8 +19,8 @@ interface CartStore {
   items: CartItem[];
   isOpen: boolean;
   total: () => number; // Fix lỗi TS2349: This expression is not callable (Type 'Number')
-  addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => void;
-  addMultipleItems: (items: (Omit<CartItem, 'quantity'> & { quantity?: number })[]) => void;
+  addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => boolean;
+  addMultipleItems: (items: (Omit<CartItem, 'quantity'> & { quantity?: number })[]) => boolean;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   updateQty: (id: string, quantity: number) => void;
@@ -34,6 +34,22 @@ interface CartStore {
   count: () => number;
 }
 
+function requireAuthenticatedForCart(reason: string = 'cart_login_required'): boolean {
+  const user = useAuthStore.getState().user;
+  if (user && (user.id || user.email)) {
+    return true;
+  }
+  if (typeof window !== 'undefined') {
+    useCartStore.getState().setOpen(false);
+    const currentPath = `${window.location.pathname}${window.location.search}`;
+    if (!window.location.pathname.startsWith('/login')) {
+      const nextParam = currentPath && currentPath !== '/' ? `&next=${encodeURIComponent(currentPath)}` : '';
+      window.location.href = `/login?reason=${reason}${nextParam}`;
+    }
+  }
+  return false;
+}
+
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
@@ -45,6 +61,9 @@ export const useCartStore = create<CartStore>()(
       },
 
       addItem: (item) => {
+        if (!requireAuthenticatedForCart('cart_login_required')) {
+          return false;
+        }
         const existingItem = get().items.find((i) => i.id === item.id);
         const qtyToAdd = item.quantity || 1;
         if (existingItem) {
@@ -56,9 +75,13 @@ export const useCartStore = create<CartStore>()(
         } else {
           set({ items: [...get().items, { ...item, quantity: qtyToAdd }] });
         }
+        return true;
       },
 
       addMultipleItems: (newItems) => {
+        if (!requireAuthenticatedForCart('cart_login_required')) {
+          return false;
+        }
         const currentItems = [...get().items];
         newItems.forEach((item) => {
           const qtyToAdd = item.quantity || 1;
@@ -76,6 +99,7 @@ export const useCartStore = create<CartStore>()(
           }
         });
         set({ items: currentItems });
+        return true;
       },
 
       removeItem: (id) => {
@@ -155,12 +179,18 @@ export const useAuthStore = create<AuthStore>()(
         set({ user });
         if (typeof window !== 'undefined') {
           useWishlistStore.getState().syncUserWishlist(user ? (user.id || user.email) : null);
+          if (!user) {
+            useCartStore.getState().clearCart();
+            localStorage.removeItem('pchub-cart');
+          }
         }
       },
       logout: async () => {
         set({ user: null });
         if (typeof window !== 'undefined') {
           useWishlistStore.getState().clearWishlist();
+          useCartStore.getState().clearCart();
+          localStorage.removeItem('pchub-cart');
           localStorage.removeItem('pchub-profile-extra');
           localStorage.removeItem('pchub-auth');
           localStorage.removeItem('pchub-orders');
