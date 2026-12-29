@@ -337,9 +337,9 @@ ${compatReportText}
   }
 
   const candidateModels = [
-    'gemini-3.1-flash-lite-preview',
-    'gemini-3-flash-preview',
-    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
     'gemini-flash-lite-latest',
   ];
 
@@ -1060,7 +1060,7 @@ function getSmartLocalAdvisorReply(
     intent.isPcBuild ||
     Boolean(intent.category) ||
     Boolean(intent.brand) ||
-    /(pc|máy tính|laptop|cpu|gpu|vga|ram|ssd|hdd|main|nguồn|psu|case|tản|màn hình|chuột|phím|tai nghe|build|game|gaming|đồ họa|render|ai|lập trình|giá|tương thích|nâng cấp)/i.test(
+    /(pc|máy tính|laptop|cpu|chip|gpu|vga|ram|ssd|hdd|nvme|sata|pcie|ddr[45]|socket|vram|aio|80\s*plus|main|nguồn|psu|case|tản|màn hình|chuột|phím|tai nghe|build|game|gaming|đồ họa|render|ai|lập trình|giá|tương thích|nâng cấp|sản phẩm|danh mục|hãng|shop|cửa hàng|pchub)/i.test(
       lowerMsg
     );
 
@@ -1206,6 +1206,284 @@ function getSmartLocalAdvisorReply(
         verifiedBuildProducts: prevItems,
         verifiedCompatReport: prevRep,
         actionIds: prevRep.errors.length === 0 ? prevItems.map((p) => String(p.id)) : undefined,
+      };
+    }
+  }
+
+  // =========================================================================
+  // 1C. BRAND ENUMERATION, INVENTORY COUNT & HARDWARE KNOWLEDGE QUERIES
+  //     (e.g. "có bao nhiêu hãng chip", "shop bán những hãng VGA nào",
+  //      "có mấy danh mục", "DDR4 và DDR5 khác nhau gì", "socket là gì")
+  // =========================================================================
+  const isBrandCountOrListQuery =
+    !intent.isComparison &&
+    !intent.isPcBuild &&
+    /(có\s*bao\s*nhiêu\s*hãng|có\s*mấy\s*hãng|mấy\s*hãng|bao\s*nhiêu\s*hãng|những\s*hãng\s*(?:nào|gì)|các\s*hãng\s*(?:nào|gì|sản\s*xuất|đang\s*bán)|bán\s*(?:những\s*)?hãng\s*nào|gồm\s*(?:những\s*|các\s*)?hãng\s*nào|hãng\s*(?:chip|cpu|vga|gpu|card|main|mainboard|ram|ssd|nguồn|psu|case|tản|màn\s*hình)\s*nào\b)/i.test(
+      lowerMsg
+    );
+
+  if (isBrandCountOrListQuery) {
+    const targetCat = intent.category && intent.category !== 'pc_build' ? intent.category : null;
+    const catPool = (
+      targetCat
+        ? inStockCatalog.filter((p) => {
+            const s = slotOfProduct(p);
+            return s === targetCat || `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase().includes(targetCat);
+          })
+        : inStockCatalog
+    ).filter((p) => p.price > 0);
+
+    const byBrand = new Map<string, CatalogProduct[]>();
+    for (const p of catPool) {
+      const b = (p.brand_name || '').trim();
+      if (!b || b.toLowerCase() === 'chính hãng' || b.toLowerCase() === 'khác') continue;
+      if (!byBrand.has(b)) byBrand.set(b, []);
+      byBrand.get(b)!.push(p);
+    }
+
+    const brandRows = Array.from(byBrand.entries())
+      .map(([brand, items]) => {
+        const sorted = [...items].sort((a, b) => a.price - b.price);
+        return {
+          brand,
+          count: sorted.length,
+          minPrice: sorted[0].price,
+          maxPrice: sorted[sorted.length - 1].price,
+          sample: sorted[Math.floor(sorted.length / 2)],
+        };
+      })
+      .sort((a, b) => b.count - a.count);
+
+    if (targetCat === 'cpu') {
+      const stockSummary =
+        brandRows.length > 0
+          ? brandRows
+              .map(
+                (r) =>
+                  `- **${r.brand}**: hiện có **${r.count} mẫu** còn hàng tại PCHub, giá từ **${formatVnd(r.minPrice)}** đến **${formatVnd(r.maxPrice)}**`
+              )
+              .join('\n')
+          : '- Hiện kho trực tuyến chưa đồng bộ số lượng chi tiết theo hãng CPU.';
+
+      return {
+        text:
+          `Trên thị trường **PC lắp ráp (Desktop)** hiện có **2 hãng chip (CPU) chính**:\n` +
+          `1. **Intel** — nổi tiếng với dòng **Core i3 / i5 / i7 / i9** và **Core Ultra**, mạnh về đa nhiệm nhân P+E và dựng phim (QuickSync).\n` +
+          `2. **AMD** — nổi tiếng với dòng **Ryzen 3 / 5 / 7 / 9** (nhất là dòng **X3D** tối ưu gaming), hiệu năng/watt tốt và nền tảng **AM5** dễ nâng cấp lâu dài.\n` +
+          `*(Ngoài ra, ở mảng laptop/di động nền tảng ARM còn có Apple Silicon M-series, Qualcomm Snapdragon, MediaTek... nhưng các dòng này không dùng để lắp PC linh kiện rời.)*\n\n` +
+          `**Tại cửa hàng PCHub hiện đang phân phối ${brandRows.length || 2} hãng CPU** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n` +
+          `${stockSummary}\n\n` +
+          `Bạn đang muốn chọn chip **Intel** hay **AMD**, hoặc cho mình biết nhu cầu & tầm giá để mình lọc đúng mẫu CPU đáng mua nhất nhé?`,
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (targetCat === 'gpu') {
+      const aibLines = brandRows
+        .slice(0, 12)
+        .map(
+          (r) =>
+            `- **${r.brand}**: **${r.count} mẫu** (${formatVnd(r.minPrice)} – ${formatVnd(r.maxPrice)})`
+        )
+        .join('\n');
+
+      return {
+        text:
+          `Đối với **Card đồ họa (VGA / GPU)**, cần phân biệt 2 lớp hãng:\n` +
+          `1. **Hãng sản xuất nhân chip GPU (3 hãng trên thị trường PC):** **NVIDIA** (GeForce RTX — mạnh CUDA/AI/3D & DLSS), **AMD** (Radeon RX — mạnh hiệu năng/giá & VRAM cho gaming thuần) và **Intel** (Arc).\n` +
+          `2. **Hãng gia công bo mạch & tản nhiệt (AIB) đang có sẵn tại PCHub — hiện có ${brandRows.length} hãng** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n` +
+          `${aibLines || '- Hiện chưa có dữ liệu chi tiết hãng VGA trong kho.'}\n\n` +
+          `Bạn đang nhắm dòng card **NVIDIA** hay **AMD** và tầm ngân sách khoảng bao nhiêu để mình gợi ý mẫu phù hợp nhất nhé?`,
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    const catLabel = targetCat ? intent.categoryName || slotLabelVi(targetCat) : 'linh kiện PC';
+    const topLines = brandRows
+      .slice(0, 15)
+      .map(
+        (r) =>
+          `- **${r.brand}**: **${r.count} mẫu** còn hàng (${formatVnd(r.minPrice)} – ${formatVnd(r.maxPrice)})`
+      )
+      .join('\n');
+
+    return {
+      text:
+        `Hiện tại kho **PCHub** đang phân phối **${brandRows.length} hãng ${catLabel}** (tổng **${catPool.length} sản phẩm** còn hàng, *giá tại PCHub có thể thay đổi theo thời điểm*):\n\n` +
+        `${topLines}${brandRows.length > 15 ? `\n- *(và ${brandRows.length - 15} hãng khác trong kho)*` : ''}\n\n` +
+        `Bạn quan tâm đến **hãng cụ thể nào** hoặc tầm ngân sách bao nhiêu để mình lọc mẫu đáng tiền nhất cho bạn nhé?`,
+      modelUsed: 'local-rule-advisor',
+    };
+  }
+
+  // 1D. INVENTORY COUNT / CATEGORY LIST / CHEAPEST-MOST EXPENSIVE QUERIES
+  const isInventoryCountOrSummaryQuery =
+    !intent.isComparison &&
+    !intent.isPcBuild &&
+    /(có\s*bao\s*nhiêu\s*(?:sản\s*phẩm|mẫu|loại|danh\s*mục|linh\s*kiện|cpu|chip|vga|gpu|card|ram|ssd|main|nguồn|case|tản|màn\s*hình)|shop\s*(?:có|bán)\s*(?:những\s*)?(?:gì|loại\s*nào|danh\s*mục\s*nào)|có\s*(?:những\s*)?danh\s*mục\s*nào|(?:mẫu|con|cái|linh\s*kiện|cpu|chip|vga|card|ram|ssd|main|nguồn|case)\s*nào\s*(?:rẻ\s*nhất|đắt\s*nhất|mắc\s*nhất|cao\s*cấp\s*nhất|thấp\s*nhất))/i.test(
+      lowerMsg
+    );
+
+  if (isInventoryCountOrSummaryQuery && inStockCatalog.length > 0) {
+    const targetCat = intent.category && intent.category !== 'pc_build' ? intent.category : null;
+    const isCheapestAsk = /rẻ\s*nhất|thấp\s*nhất/i.test(lowerMsg);
+    const isMostExpensiveAsk = /đắt\s*nhất|mắc\s*nhất|cao\s*cấp\s*nhất|mạnh\s*nhất/i.test(lowerMsg);
+
+    if (targetCat) {
+      const catPool = inStockCatalog
+        .filter((p) => {
+          if (p.price <= 0) return false;
+          const s = slotOfProduct(p);
+          return s === targetCat || `${p.category_slug || ''} ${p.category_name || ''}`.toLowerCase().includes(targetCat);
+        })
+        .sort((a, b) => a.price - b.price);
+
+      if (catPool.length > 0) {
+        const catLabel = intent.categoryName || slotLabelVi(targetCat);
+        const brands = Array.from(new Set(catPool.map((p) => p.brand_name).filter(Boolean)));
+        if (isCheapestAsk || isMostExpensiveAsk) {
+          const pickedList = isMostExpensiveAsk ? [...catPool].reverse().slice(0, 3) : catPool.slice(0, 3);
+          const heading = isMostExpensiveAsk ? 'cao cấp / giá cao nhất' : 'giá tốt / rẻ nhất';
+          return {
+            text:
+              `Top **${pickedList.length} mẫu ${catLabel} ${heading}** đang còn hàng tại **PCHub** *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n\n` +
+              pickedList
+                .map(
+                  (p, i) =>
+                    `${i + 1}. **${p.name}** (${p.brand_name || 'Chính hãng'}) — **${formatVnd(p.price)}** (${formatSpecsSummary(p).replace(/\s*\|\s*/g, ' • ')})`
+                )
+                .join('\n') +
+              `\n\nBạn muốn mình kiểm tra độ tương thích mẫu nào với cấu hình của bạn không?`,
+            modelUsed: 'local-rule-advisor',
+            verifiedBuildProducts: pickedList,
+          };
+        }
+
+        const cheapest = catPool[0];
+        const flagship = catPool[catPool.length - 1];
+        return {
+          text:
+            `Hiện tại kho **PCHub** đang có **${catPool.length} mẫu ${catLabel}** còn hàng từ **${brands.length} hãng** (${brands.slice(0, 8).join(', ')}${brands.length > 8 ? '...' : ''}) *(giá tại PCHub, có thể thay đổi theo thời điểm)*:\n` +
+            `- **Mẫu giá thấp nhất:** **${cheapest.name}** — **${formatVnd(cheapest.price)}**\n` +
+            `- **Mẫu cao cấp nhất:** **${flagship.name}** — **${formatVnd(flagship.price)}**\n\n` +
+            `Bạn đang tìm **${catLabel}** trong tầm giá bao nhiêu hoặc dùng cho nhu cầu nào để mình lọc đúng 2–3 mẫu tối ưu nhất nhé?`,
+          modelUsed: 'local-rule-advisor',
+          verifiedBuildProducts: [cheapest, flagship],
+        };
+      }
+    } else {
+      const byCat = new Map<string, number>();
+      for (const p of inStockCatalog) {
+        const label = p.category_name || slotLabelVi(slotOfProduct(p));
+        byCat.set(label, (byCat.get(label) || 0) + 1);
+      }
+      const catLines = Array.from(byCat.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, cnt]) => `- **${name}**: ${cnt} sản phẩm còn hàng`)
+        .join('\n');
+
+      return {
+        text:
+          `Hiện tại **PCHub** đang kinh doanh tổng cộng **${inStockCatalog.length} sản phẩm** còn hàng thuộc **${byCat.size} danh mục**:\n\n` +
+          `${catLines}\n\n` +
+          `Bạn đang muốn tìm linh kiện ở danh mục nào hoặc build trọn bộ PC theo ngân sách bao nhiêu để mình tư vấn ngay nhé?`,
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+  }
+
+  // 1E. GENERAL PC HARDWARE KNOWLEDGE / CONCEPT QUESTIONS ("là gì", "khác nhau gì", "cần bao nhiêu RAM")
+  const isConceptExplainQuery =
+    !intent.isPcBuild &&
+    !intent.targetPrice &&
+    !intent.maxPrice &&
+    (intent.comparedBrands?.length || 0) < 2 &&
+    /(là\s*gì|khác\s*nhau\s*(?:gì|như\s*thế\s*nào|ở\s*đâu)|khác\s*gì|tác\s*dụng\s*(?:gì|của)|có\s*ý\s*nghĩa\s*gì|hiểu\s*thế\s*nào|cần\s*bao\s*nhiêu\s*(?:ram|vram|watt|w)|ddr4\s*(?:vs|hay|với|và)\s*ddr5|nvme\s*(?:vs|hay|với|và)\s*sata|(?:aio|tản\s*nước)\s*(?:vs|hay|với|và)\s*tản\s*khí)/i.test(
+      lowerMsg
+    );
+
+  if (isConceptExplainQuery) {
+    if (/ddr4.*ddr5|ddr5.*ddr4/i.test(lowerMsg)) {
+      return {
+        text:
+          '**Sự khác nhau chính giữa RAM DDR4 và DDR5:**\n' +
+          '- **Tốc độ & băng thông:** DDR4 phổ biến ở bus **2666–3600MHz**, trong khi DDR5 bắt đầu từ **4800–6400MHz+**, băng thông cao hơn rõ rệt cho tác vụ đa nhân, dựng phim, nén dữ liệu và game CPU-bound.\n' +
+          '- **Điện áp & quản lý nguồn:** DDR5 chạy điện áp thấp hơn (**1.1V** so với 1.2V–1.35V) và tích hợp chip quản lý nguồn (PMIC) ngay trên thanh RAM.\n' +
+          '- **Tương thích vật lý:** Khe cắm DDR4 và DDR5 **khác vị trí rãnh**, tuyệt đối không cắm lẫn nhau (Mainboard DDR4 chỉ dùng RAM DDR4, Mainboard DDR5 chỉ dùng RAM DDR5).\n' +
+          '- **Chọn chuẩn nào:** Ngân sách dưới ~20 triệu nên ưu tiên **DDR4** để dồn tiền cho VGA; từ ~22–25 triệu trở lên (AM5 hoặc Intel đời mới) nên chọn **DDR5** để nâng cấp lâu dài.\n\n' +
+          'Bạn đang dùng Mainboard nào hoặc ngân sách bao nhiêu để mình gợi ý bộ RAM tương thích tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/nvme.*sata|sata.*nvme/i.test(lowerMsg)) {
+      return {
+        text:
+          '**Sự khác nhau chính giữa SSD M.2 NVMe và SSD SATA:**\n' +
+          '- **Tốc độ đọc/ghi:** SSD SATA III giới hạn tối đa khoảng **~550 MB/s**; SSD M.2 NVMe PCIe 3.0 đạt **~2.000–3.500 MB/s** và PCIe 4.0 đạt **~5.000–7.400 MB/s** (nhanh gấp 6–12 lần SATA).\n' +
+          '- **Kiểu kết nối:** SSD NVMe gắn trực tiếp vào khe **M.2** trên Mainboard (gọn, không cần dây); SSD SATA 2.5" cần dây cáp dữ liệu SATA và dây nguồn từ PSU.\n' +
+          '- **Khuyến nghị:** Luôn ưu tiên **SSD M.2 NVMe** làm ổ cài Windows/game/phần mềm nếu Mainboard có khe M.2; chỉ dùng SSD SATA khi main đời cũ không có khe M.2 hoặc đã gắn kín khe.\n\n' +
+          'Bạn cần nâng cấp SSD dung lượng 500GB, 1TB hay 2TB để mình chọn mẫu đang có giá tốt tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/(aio|tản\s*nước).*(tản\s*khí|khí)|(tản\s*khí|khí).*(aio|tản\s*nước)/i.test(lowerMsg)) {
+      return {
+        text:
+          '**So sánh nhanh Tản nhiệt khí và Tản nhiệt nước AIO:**\n' +
+          '- **Tản nhiệt khí (Air Cooler):** Giá rẻ, độ bền cực cao (không lo hỏng bơm hay rò nước), đủ mát cho hầu hết CPU 65W–125W (Core i5, Ryzen 5/7). Lưu ý kiểm tra **chiều cao tản ≤ giới hạn vỏ Case**.\n' +
+          '- **Tản nhiệt nước AIO (240mm / 360mm):** Tản nhiệt mạnh cho CPU công suất cao (Core i7/i9 dòng K, Ryzen 9 170W), thẩm mỹ gọn đẹp không cấn RAM cao. Lưu ý vỏ Case phải hỗ trợ đúng kích thước radiator.\n\n' +
+          'Bạn đang dùng CPU và vỏ Case mã nào để mình chọn mẫu tản nhiệt vừa khít & mát nhất tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/socket/i.test(lowerMsg)) {
+      return {
+        text:
+          '**Socket CPU** là chuẩn chân cắm vật lý kết nối giữa **CPU** và **Bo mạch chủ (Mainboard)**. CPU và Mainboard **bắt buộc phải cùng Socket** mới lắp được với nhau:\n' +
+          '- **Intel LGA 1700:** dùng cho Intel Core thế hệ 12, 13, 14 (hỗ trợ main H610/B660/B760/Z690/Z790).\n' +
+          '- **Intel LGA 1851:** dùng cho dòng Intel Core Ultra (Series 2).\n' +
+          '- **AMD AM4:** dùng cho Ryzen 3000 / 4000 / 5000 (RAM DDR4, tối ưu chi phí).\n' +
+          '- **AMD AM5:** dùng cho Ryzen 7000 / 8000 / 9000 (RAM DDR5, hỗ trợ nâng cấp dài lâu).\n\n' +
+          'Bạn đang dùng CPU hoặc Mainboard nào để mình kiểm tra đúng socket tương thích tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/vram/i.test(lowerMsg)) {
+      return {
+        text:
+          '**VRAM (Video RAM)** là bộ nhớ riêng trên Card đồ họa (VGA) dùng để lưu texture game, scene 3D và trọng số mô hình AI:\n' +
+          '- **8GB VRAM:** Đủ cho Gaming **1080p** (eSports & đa số game AAA ở High).\n' +
+          '- **12GB – 16GB VRAM:** Điểm ngọt cho Gaming **1440p (2K)**, dựng phim 4K, Blender 3D và chạy mô hình AI cục bộ 7B–14B.\n' +
+          '- **24GB VRAM trở lên:** Dành cho Gaming **4K**, render 3D cảnh lớn hoặc chạy AI LLM 32B+.\n\n' +
+          'Bạn đang dùng màn hình độ phân giải nào và chơi game/làm phần mềm gì để mình tư vấn mức VRAM phù hợp nhất nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/80\s*plus|chuẩn\s*nguồn|công\s*suất\s*nguồn/i.test(lowerMsg)) {
+      return {
+        text:
+          '**Chứng nhận 80 Plus** (White → Bronze → Gold → Platinum → Titanium) đo **hiệu suất chuyển đổi điện** của bộ nguồn (PSU) — đạt ít nhất 80% trở lên, giúp ít tỏa nhiệt, tiết kiệm điện và linh kiện bền hơn.\n' +
+          '- **PC văn phòng / Gaming phổ thông:** Chọn từ **550W – 650W 80 Plus Bronze**.\n' +
+          '- **PC Gaming tầm trung – cao (RTX 4070 / RX 7800 XT trở lên):** Chọn **750W – 850W 80 Plus Gold** (ưu tiên chuẩn **ATX 3.0 / 3.1** nếu dùng VGA đầu 16-pin 12VHPWR).\n\n' +
+          'Bạn đang dùng CPU và VGA mã nào để mình tính đúng công suất nguồn an toàn tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
+      };
+    }
+
+    if (/cần\s*bao\s*nhiêu\s*ram|bao\s*nhiêu\s*gb\s*ram/i.test(lowerMsg)) {
+      return {
+        text:
+          '**Mức dung lượng RAM khuyến nghị theo từng nhu cầu (luôn ưu tiên lắp 2 thanh chạy Dual-Channel):**\n' +
+          '- **16GB (2×8GB):** Đủ dùng cho văn phòng, học tập, chơi game eSports và đa số game AAA phổ thông.\n' +
+          '- **32GB (2×16GB):** Điểm ngọt cho Gaming AAA nặng, vừa chơi vừa stream, Photoshop/Illustrator nhiều layer, Premiere, Blender và lập trình Docker/máy ảo.\n' +
+          '- **64GB (2×32GB) trở lên:** Dành cho dựng phim 4K RAW, After Effects nặng, phân tích dữ liệu lớn hoặc chạy AI cục bộ.\n\n' +
+          'Bạn đang dùng PC cho công việc gì và Mainboard hỗ trợ DDR4 hay DDR5 để mình gợi ý đúng kit RAM tại PCHub nhé?',
+        modelUsed: 'local-rule-advisor',
       };
     }
   }
@@ -2918,9 +3196,9 @@ export async function analyzeBuildCompatibility(components: ComponentItem[]): Pr
   const prompt = buildCompatibilityPrompt(selected);
 
   const candidateModels = [
-    'gemini-3.1-flash-lite-preview',
-    'gemini-3-flash-preview',
-    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
     'gemini-flash-lite-latest',
   ];
 

@@ -1,4 +1,3 @@
-import { createAdminClient } from '@/lib/supabase/admin';
 import { CONTACT_CONFIG } from '@/lib/contactConfig';
 
 export interface RuntimeApiKeys {
@@ -53,6 +52,7 @@ export async function getRuntimeApiKeys(): Promise<RuntimeApiKeys> {
   }
 
   try {
+    const { createAdminClient } = await import('@/lib/supabase/admin');
     const supabase = createAdminClient();
     const { data: row } = await supabase
       .from('settings')
@@ -102,6 +102,7 @@ export async function getStoreContactInfo(): Promise<StoreContactInfo> {
   }
 
   try {
+    const { createAdminClient } = await import('@/lib/supabase/admin');
     const supabase = createAdminClient();
     const { data: row } = await supabase
       .from('settings')

@@ -576,7 +576,7 @@ export function parseUserHardwareIntent(query: string): ParsedUserIntent {
     isComparison ||
     hasBudgetExtracted ||
     mentionedHardwareCount > 0 ||
-    /\b(pc|máy\s*tính|laptop|cpu|chip|gpu|vga|card|ram|ssd|hdd|nvme|main|mainboard|bo\s*mạch|nguồn|psu|case|vỏ|tản|màn\s*hình|chuột|bàn\s*phím|tai\s*nghe|loa|build|cấu\s*hình|dàn\s*máy|linh\s*kiện|game|gaming|đồ\s*họa|render|blender|premiere|photoshop|lập\s*trình|docker|văn\s*phòng|stream|obs|ai|llm|tương\s*thích|nâng\s*cấp|bảo\s*hành|giá|tồn\s*kho|đổi|thay|chốt|bộ\s*này|cái\s*đó|intel|amd|nvidia|asus|msi|gigabyte|asrock|kingston|corsair|samsung|pchub)\b/i.test(
+    /\b(pc|máy\s*tính|laptop|cpu|chip|gpu|vga|card|ram|ssd|hdd|nvme|sata|pcie|ddr[45]|socket|vram|aio|80\s*plus|main|mainboard|bo\s*mạch|nguồn|psu|case|vỏ|tản|màn\s*hình|chuột|bàn\s*phím|tai\s*nghe|loa|build|cấu\s*hình|dàn\s*máy|linh\s*kiện|sản\s*phẩm|danh\s*mục|hãng|shop|cửa\s*hàng|game|gaming|đồ\s*họa|render|blender|premiere|photoshop|lập\s*trình|docker|văn\s*phòng|stream|obs|ai|llm|tương\s*thích|nâng\s*cấp|bảo\s*hành|giá|tồn\s*kho|đổi|thay|chốt|bộ\s*này|cái\s*đó|intel|amd|nvidia|asus|msi|gigabyte|asrock|kingston|corsair|samsung|pchub)\b/i.test(
       lower
     );
   const isOutOfDomain = !hasAnyPcOrFollowUpSignal && lower.length > 3;
